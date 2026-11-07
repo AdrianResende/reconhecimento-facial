@@ -53,6 +53,7 @@ PESSOAS_PATH = os.path.join(BASE_DIR, "pessoas.json")  # nome -> papel
 PRESENCAS_PATH = os.path.join(BASE_DIR, "presencas.json")
 RELATORIO_CONFIG_PATH = os.path.join(BASE_DIR, "relatorio_config.json")
 PAPEIS = ["Professor", "Estudante"]
+FREQUENCIA_MINIMA = 75.0   # % de presença exigida (regra usual das universidades)
 
 LIMIAR_CONFIANCA = 50.0
 FRAMES_PARA_CONFIRMAR = 10
@@ -124,6 +125,51 @@ def registrar_presenca(nome, papel, hora):
     with open(PRESENCAS_PATH, "w", encoding="utf-8") as f:
         json.dump(presencas, f, ensure_ascii=False, indent=2)
     return None
+
+
+def salvar_presencas(presencas):
+    with open(PRESENCAS_PATH, "w", encoding="utf-8") as f:
+        json.dump(presencas, f, ensure_ascii=False, indent=2, sort_keys=True)
+
+
+def consultar_presencas(inicio=None, fim=None, papel="Estudante"):
+    """Monta a consulta de presenças do período [inicio, fim] (AAAA-MM-DD).
+
+    Cada data com algum registro conta como um dia de aula. Retorna os dias,
+    o diário (pessoa x dia) e a frequência de cada pessoa do papel pedido
+    (todas as pessoas se papel for vazio).
+    """
+    pessoas = carregar_pessoas()
+    presencas = carregar_presencas()
+    dias = sorted(d for d in presencas
+                  if (not inicio or d >= inicio) and (not fim or d <= fim))
+
+    nomes = set(pessoas)
+    for d in dias:
+        nomes |= set(presencas[d])
+    papel_de = {n: pessoas.get(n) or next(
+        (presencas[d][n]["papel"] for d in dias if n in presencas[d]), "?")
+        for n in nomes}
+    if papel:
+        nomes = {n for n in nomes if papel_de[n] == papel}
+
+    frequencia = []
+    for nome in sorted(nomes):
+        registros = {d: presencas[d][nome] for d in dias
+                     if nome in presencas[d]}
+        total = len(dias)
+        perc = round(100 * len(registros) / total, 1) if total else None
+        frequencia.append({
+            "nome": nome, "papel": papel_de[nome],
+            "presencas": len(registros), "faltas": total - len(registros),
+            "frequencia": perc,
+            "situacao": ("Sem aulas" if perc is None else
+                         "Regular" if perc >= FREQUENCIA_MINIMA else
+                         "Abaixo do mínimo"),
+            "dias": {d: registros.get(d) for d in dias},
+        })
+    return {"dias": dias, "frequencia": frequencia,
+            "frequencia_minima": FREQUENCIA_MINIMA}
 
 
 def carregar_relatorio_config():
@@ -257,6 +303,8 @@ def index():
         total_estudantes=sum(1 for p in lista if p["papel"] == "Estudante"),
         modelo_ok=os.path.exists(MODELO_PATH),
         total_testes=len(carregar_resultados()),
+        presentes_hoje=len(carregar_presencas().get(
+            time.strftime("%Y-%m-%d"), {})),
     )
 
 
@@ -325,20 +373,77 @@ def presenca_status():
 
 @app.route("/presenca/csv")
 def presenca_csv():
-    """Lista de presença de todos os dias, para abrir no Excel."""
-    pessoas = carregar_pessoas()
+    """Lista de presença (todos os dias ou o período filtrado) para o Excel."""
+    inicio = request.args.get("inicio") or None
+    fim = request.args.get("fim") or None
+    consulta = consultar_presencas(inicio, fim, papel=None)
     saida = io.StringIO()
     escritor = csv.writer(saida, delimiter=";")
-    escritor.writerow(["data", "nome", "papel", "situacao", "hora_entrada"])
-    for data, presentes in sorted(carregar_presencas().items()):
-        for nome in sorted(set(pessoas) | set(presentes)):
-            p = presentes.get(nome)
-            escritor.writerow([data, nome, pessoas.get(nome, p and p["papel"]),
-                               "Presente" if p else "Ausente",
-                               p["hora"] if p else ""])
+    escritor.writerow(["data", "nome", "papel", "situacao", "hora_entrada",
+                       "origem"])
+    for data in consulta["dias"]:
+        for p in consulta["frequencia"]:
+            r = p["dias"][data]
+            escritor.writerow([data, p["nome"], p["papel"],
+                               "Presente" if r else "Ausente",
+                               r["hora"] if r else "",
+                               (r.get("origem", "camera") if r else "")])
     dados = ("\ufeff" + saida.getvalue()).encode("utf-8")
     return send_file(io.BytesIO(dados), mimetype="text/csv",
                      as_attachment=True, download_name="lista_presenca.csv")
+
+
+# ---------------------------------------------------------------- consulta
+
+@app.route("/consulta")
+def pagina_consulta():
+    """Consulta de presenças para o professor: frequência e diário."""
+    presencas = carregar_presencas()
+    inicio = request.args.get("inicio") or (min(presencas) if presencas else "")
+    fim = request.args.get("fim") or (max(presencas) if presencas else "")
+    consulta = consultar_presencas(inicio or None, fim or None)
+    dia = request.args.get("dia")
+    if dia not in consulta["dias"]:
+        dia = consulta["dias"][-1] if consulta["dias"] else None
+    freq = [p["frequencia"] for p in consulta["frequencia"]
+            if p["frequencia"] is not None]
+    return render_template(
+        "consulta.html", inicio=inicio, fim=fim, dia=dia,
+        hoje=time.strftime("%Y-%m-%d"), **consulta,
+        media=round(sum(freq) / len(freq), 1) if freq else None,
+        abaixo=sum(1 for p in consulta["frequencia"]
+                   if p["situacao"] == "Abaixo do mínimo"),
+    )
+
+
+@app.route("/consulta/ajustar", methods=["POST"])
+def consulta_ajustar():
+    """Correção manual do professor: marca ou desmarca a presença no dia."""
+    nome = request.form.get("nome", "")
+    data = request.form.get("data", "")
+    pessoas = carregar_pessoas()
+    presencas = carregar_presencas()
+    if data in presencas and (nome in pessoas or nome in presencas[data]):
+        if request.form.get("acao") == "remover":
+            presencas[data].pop(nome, None)
+        else:
+            presencas[data].setdefault(nome, {
+                "papel": pessoas.get(nome, "Estudante"),
+                "hora": time.strftime("%H:%M:%S"), "origem": "manual"})
+        salvar_presencas(presencas)
+    return redirect(url_for("pagina_consulta", inicio=request.form.get("inicio"),
+                            fim=request.form.get("fim"), dia=data) + "#dia")
+
+
+@app.route("/api/presencas")
+def api_presencas():
+    """Integração: presenças e frequência em JSON para outros sistemas
+    (ex.: sistema acadêmico). Parâmetros opcionais: inicio, fim (AAAA-MM-DD)
+    e papel (Estudante, Professor ou vazio para todos)."""
+    consulta = consultar_presencas(request.args.get("inicio") or None,
+                                   request.args.get("fim") or None,
+                                   request.args.get("papel", "Estudante"))
+    return jsonify(consulta)
 
 
 # ---------------------------------------------------------------- testes

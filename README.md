@@ -35,6 +35,14 @@ Depois abra **http://localhost:5000** no navegador:
   lista do dia (sem duplicar: se entrar de novo aparece "presença já
   registrada"); rosto desconhecido em 10 frames → "rosto não reconhecido".
   A lista (presentes e ausentes de cada dia) exporta para CSV.
+- **Consulta (Professor)**: o professor consulta as presenças registradas
+  pela câmera filtrando por período: frequência de cada estudante (presenças,
+  faltas, % e situação em relação ao mínimo de 75%), diário de classe
+  (estudante × aula, P/F) e chamada de cada dia, onde pode lançar ou retirar
+  uma presença manualmente (marcada como *P\**). Exporta CSV do período.
+- **Integração**: `GET /api/presencas?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`
+  devolve em JSON os dias de aula e a frequência de cada estudante, para
+  integrar com o sistema acadêmico da instituição (`papel=` vazio traz todos).
 - **Testes**: escolha o caso de teste e o participante, clique em *Iniciar
   tentativa* (ou barra de espaço) e o sistema registra sozinho a decisão,
   quem foi reconhecido, o tempo e a confiança, classificando como
@@ -134,3 +142,12 @@ Sem argumentos, usa a webcam do notebook (índice 0).
 ├── labels.json        # gerado automaticamente (id -> nome)
 └── pessoas.json       # gerado automaticamente (nome -> papel)
 ```
+
+## Prints das telas
+
+As capturas das telas principais (sem a de testes) estão em
+[`docs/prints/`](docs/prints/): painel, cadastro, captura das amostras,
+registro de presença, consulta de presenças do professor e chamada do dia.
+Foram feitas com dados de demonstração e uma **câmera simulada** (desenho no
+lugar do vídeo); para o TCC, se quiser, refaça os prints das telas com vídeo
+usando a câmera real.

@@ -5,6 +5,7 @@
     <div class="card"><div class="num">{{ pessoas|length }}</div><div class="rotulo">Pessoas cadastradas</div></div>
     <div class="card"><div class="num">{{ total_professores }}</div><div class="rotulo">Professores</div></div>
     <div class="card"><div class="num">{{ total_estudantes }}</div><div class="rotulo">Estudantes</div></div>
+    <div class="card"><div class="num">{{ presentes_hoje }}</div><div class="rotulo">Presenças hoje</div></div>
   </div>
 
   <div class="topo-acoes">
@@ -13,6 +14,7 @@
       <a class="btn primario" href="{{ url_for('cadastro') }}">+ Cadastrar pessoa</a>
       {% if modelo_ok %}
         <a class="btn sucesso" href="{{ url_for('pagina_presenca') }}">✅ Registro de presença</a>
+        <a class="btn neutro" href="{{ url_for('pagina_consulta') }}">📋 Consultar presenças</a>
         <a class="btn neutro" href="{{ url_for('pagina_testes') }}">🧪 Testes ({{ total_testes }})</a>
       {% endif %}
     </div>

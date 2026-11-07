@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block titulo %}Consulta de presenças{% endblock %}
+{% block conteudo %}
+  <style>
+    .filtros { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+    .filtros label { display: block; font-weight: 600; font-size: .85rem; margin-bottom: 4px; }
+    .filtros input, .filtros select { padding: 8px 10px; border: 1px solid #ccd2dd; border-radius: 8px; font-size: .95rem; }
+    .secao { margin-top: 26px; }
+    .secao h2 { margin-bottom: 12px; font-size: 1.2rem; }
+    .freq { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+    .freq .barra { flex: 1; margin: 0; }
+    .freq .barra > div.baixa { background: #c0392b; }
+    .freq .barra > div.ok { background: #17803d; }
+    .situacao { font-weight: 700; font-size: .85rem; }
+    .situacao.Regular { color: #17803d; }
+    .situacao.Abaixo { color: #c0392b; }
+    .diario td, .diario th { padding: 7px 9px; text-align: center; font-size: .85rem; }
+    .diario td:first-child, .diario th:first-child { text-align: left; white-space: nowrap; }
+    .diario .P { background: #e3f7e8; color: #17803d; font-weight: 700; }
+    .diario .F { background: #fdecec; color: #c0392b; font-weight: 700; }
+    .diario .M { background: #fff6dc; color: #8a6400; font-weight: 700; }
+    .diario th a { color: inherit; }
+    .legenda { margin-top: 8px; }
+    .legenda span { margin-right: 14px; }
+    .card .num.vermelho { color: #c0392b; }
+  </style>
+
+  <h2 style="margin-bottom:4px">Consulta de presenças</h2>
+  <p class="muted" style="margin-bottom:16px">
+    Área do professor: acompanhe a frequência dos estudantes registrada pela
+    câmera da porta, consulte a chamada de cada aula e corrija registros.
+    Frequência mínima exigida: {{ frequencia_minima|round|int }}%.
+  </p>
+
+  <form class="painel filtros" method="get">
+    <div><label for="inicio">De</label><input type="date" id="inicio" name="inicio" value="{{ inicio }}"></div>
+    <div><label for="fim">Até</label><input type="date" id="fim" name="fim" value="{{ fim }}"></div>
+    <button class="btn primario">Filtrar</button>
+    <a class="btn neutro" href="{{ url_for('presenca_csv', inicio=inicio, fim=fim) }}">⬇ Exportar CSV</a>
+    <a class="btn neutro" href="{{ url_for('api_presencas', inicio=inicio, fim=fim) }}" target="_blank">{ } API JSON</a>
+  </form>
+
+  <div class="cards" style="margin-top:20px">
+    <div class="card"><div class="num">{{ dias|length }}</div><div class="rotulo">Aulas no período</div></div>
+    <div class="card"><div class="num">{{ frequencia|length }}</div><div class="rotulo">Estudantes</div></div>
+    <div class="card"><div class="num">{{ media if media is not none else "—" }}{% if media is not none %}%{% endif %}</div><div class="rotulo">Frequência média</div></div>
+    <div class="card"><div class="num {% if abaixo %}vermelho{% endif %}">{{ abaixo }}</div><div class="rotulo">Abaixo de {{ frequencia_minima|round|int }}%</div></div>
+  </div>
+
+  {% if not dias %}
+    <div class="painel vazio">Nenhuma presença registrada no período.</div>
+  {% else %}
+  <div class="secao">
+    <h2>Frequência por estudante</h2>
+    <table>
+      <tr><th>Estudante</th><th>Presenças</th><th>Faltas</th><th>Frequência</th><th>Situação</th></tr>
+      {% for p in frequencia %}
+        <tr>
+          <td>{{ p.nome }}</td>
+          <td>{{ p.presencas }}</td>
+          <td>{{ p.faltas }}</td>
+          <td><div class="freq"><div class="barra"><div class="{{ 'ok' if p.situacao == 'Regular' else 'baixa' }}" style="width:{{ p.frequencia }}%"></div></div>{{ p.frequencia }}%</div></td>
+          <td><span class="situacao {{ p.situacao.split()[0] }}">{{ p.situacao }}</span></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="vazio">Nenhum estudante cadastrado.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="secao">
+    <h2>Diário de classe</h2>
+    <div class="painel tabela-rolagem">
+      <table class="diario">
+        <tr><th>Estudante</th>
+          {% for d in dias %}<th><a href="{{ url_for('pagina_consulta', inicio=inicio, fim=fim, dia=d) }}#dia">{{ d[8:10] }}/{{ d[5:7] }}</a></th>{% endfor %}
+          <th>%</th></tr>
+        {% for p in frequencia %}
+          <tr><td>{{ p.nome }}</td>
+            {% for d in dias %}{% set r = p.dias[d] %}
+              {% if not r %}<td class="F">F</td>
+              {% elif r.origem == 'manual' %}<td class="M" title="ajuste manual">P*</td>
+              {% else %}<td class="P" title="entrada {{ r.hora }}">P</td>{% endif %}
+            {% endfor %}
+            <td><strong>{{ p.frequencia }}%</strong></td></tr>
+        {% endfor %}
+      </table>
+      <div class="legenda muted"><span><b style="color:#17803d">P</b> presente (câmera)</span><span><b style="color:#8a6400">P*</b> presença lançada pelo professor</span><span><b style="color:#c0392b">F</b> falta</span></div>
+    </div>
+  </div>
+
+  <div class="secao" id="dia">
+    <div class="topo-acoes">
+      <h2 style="margin:0">Chamada do dia {{ dia[8:10] }}/{{ dia[5:7] }}/{{ dia[0:4] }}</h2>
+      <form method="get" class="filtros">
+        <input type="hidden" name="inicio" value="{{ inicio }}"><input type="hidden" name="fim" value="{{ fim }}">
+        <select name="dia" onchange="this.form.submit()">
+          {% for d in dias|reverse %}<option value="{{ d }}" {% if d == dia %}selected{% endif %}>{{ d[8:10] }}/{{ d[5:7] }}/{{ d[0:4] }}</option>{% endfor %}
+        </select>
+      </form>
+    </div>
+    <table>
+      <tr><th>Estudante</th><th>Situação</th><th>Entrada</th><th>Origem</th><th></th></tr>
+      {% for p in frequencia %}{% set r = p.dias[dia] %}
+        <tr>
+          <td>{{ p.nome }}</td>
+          <td>{% if r %}<span class="situacao Regular">Presente</span>{% else %}<span class="situacao Abaixo">Ausente</span>{% endif %}</td>
+          <td>{{ r.hora if r else "—" }}</td>
+          <td class="muted">{% if r %}{{ "Ajuste do professor" if r.origem == 'manual' else "Câmera (reconhecimento facial)" }}{% endif %}</td>
+          <td>
+            <form class="inline" method="post" action="{{ url_for('consulta_ajustar') }}">
+              <input type="hidden" name="nome" value="{{ p.nome }}"><input type="hidden" name="data" value="{{ dia }}">
+              <input type="hidden" name="inicio" value="{{ inicio }}"><input type="hidden" name="fim" value="{{ fim }}">
+              {% if r %}<button class="btn perigo" name="acao" value="remover">Retirar presença</button>
+              {% else %}<button class="btn neutro" name="acao" value="marcar" style="padding:6px 12px;font-size:.85rem">Lançar presença</button>{% endif %}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+{% endblock %}
