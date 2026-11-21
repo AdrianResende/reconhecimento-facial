@@ -1,652 +1,851 @@
 # -*- coding: utf-8 -*-
 """
-Dashboard web de reconhecimento facial para universidade.
+Sistema de chamada por reconhecimento facial: servidor web.
 
-- Cadastro de pessoas com nome e papel (Professor/Estudante).
-- Registro de presença: simula uma câmera na porta da sala de aula; quem é
-  reconhecido tem a presença registrada na lista do dia, quem não é
-  reconhecido não tem a presença registrada.
-- Módulo de testes: registra tentativas por caso de teste e participante,
-  calcula as métricas e gera o relatório (.docx) para o TCC.
+- Aluno: primeiro acesso com matrícula e senha, cadastro do próprio rosto
+  pela câmera do celular/notebook (cadastro guiado) e consulta da frequência.
+- Professor: disciplinas, horários e salas, alunos, chamada de cada aula
+  (com correção manual), frequência, exportação e aprovação dos rostos.
+- Administração: usuários, salas e tokens dos totens, testes do TCC.
+- API dos totens (totem.py, no Raspberry de cada sala): baixa os rostos da
+  sala e envia as presenças.
 
 Uso:
-    python app.py                                   # webcam do notebook
-    python app.py http://192.168.10.140:4747/video 90   # iPhone (com rotação)
+    python app.py                                  # webcam do notebook
+    python app.py http://192.168.10.140:4747/video 90   # celular (fase 1)
+    python app.py --https                          # para o aluno usar a
+                                                   # câmera do celular
 
 Depois abra http://localhost:5000 no navegador.
 """
 
-import os
 import io
-import sys
+import os
 import csv
-import json
 import time
 import shutil
+import zipfile
+import argparse
 import threading
-from collections import Counter
+from datetime import date, datetime
+from functools import wraps
 
 import cv2
 import numpy as np
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
+                   request, send_file, session, url_for)
 
-from haar import carregar_cascade, parse_fonte_e_rotacao, girar_frame
-from cadastrar import (
-    BASE_DIR, DATASET_DIR, MODELO_PATH, LABELS_PATH,
-    NUM_AMOSTRAS, detectar_rosto, preprocessar_rosto, treinar_modelo,
-)
-from casos_teste import (
-    CASOS, CASOS_POR_ID, TENTATIVAS_POR_CASO, NOMES_DECISAO,
-    participantes_do_caso, classificar, carregar_resultados,
-    salvar_resultados, calcular_metricas, metricas_por,
-)
+import banco
+import camera_web
+from modelo import (BASE_DIR, DATASET_DIR, ETAPAS, NUM_AMOSTRAS,
+                    GuiaCadastro, salvar_fotos, treinar_modelo)
+from rosto import carregar_detector, detectar_rosto, recortar_alinhado
+from video import adicionar_argumentos_video
 
-try:
-    from flask import (
-        Flask, Response, jsonify, redirect, render_template, request,
-        send_file, url_for,
-    )
-except ImportError:
-    sys.exit("Flask não instalado. Rode: pip install -r requirements.txt")
+# O rosto cadastrado pelo aluno só entra no reconhecimento depois que um
+# professor ou a administração confere as fotos. Evita que alguém cadastre
+# o rosto de outra pessoa (ou uma foto) na matrícula de um colega.
+EXIGIR_APROVACAO = True
+SENHA_MINIMA = 6
+SEGREDO_PATH = os.path.join(BASE_DIR, "segredo.key")
 
-PESSOAS_PATH = os.path.join(BASE_DIR, "pessoas.json")  # nome -> papel
-# data -> {nome: {"papel", "hora"}}
-PRESENCAS_PATH = os.path.join(BASE_DIR, "presencas.json")
-RELATORIO_CONFIG_PATH = os.path.join(BASE_DIR, "relatorio_config.json")
-PAPEIS = ["Professor", "Estudante"]
 
-LIMIAR_CONFIANCA = 50.0
-FRAMES_PARA_CONFIRMAR = 10
-TEMPO_PORTA_ABERTA = 4     # segundos mostrando liberado/negado
-TIMEOUT_TENTATIVA = 15     # segundos sem decisão = "sem decisão" no teste
+def carregar_segredo():
+    """Chave das sessões; criada na primeira execução."""
+    if not os.path.exists(SEGREDO_PATH):
+        with open(SEGREDO_PATH, "wb") as f:
+            f.write(os.urandom(32))
+    with open(SEGREDO_PATH, "rb") as f:
+        return f.read()
+
 
 app = Flask(__name__)
+app.secret_key = carregar_segredo()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  MAX_CONTENT_LENGTH=4 * 1024 * 1024)
+app.register_blueprint(camera_web.bp)
+banco.inicializar()
 
-# Fonte de vídeo e rotação vêm da linha de comando (iguais aos outros scripts)
-FONTE, ROTACAO = parse_fonte_e_rotacao(sys.argv)
-
-# Só um stream pode usar a câmera por vez
-trava_camera = threading.Lock()
-# Protege o estado da porta e a tentativa de teste em andamento
-trava_estado = threading.Lock()
-
-# Estado do cadastro em andamento (lido pela página via /cadastro/status)
-captura = {
-    "ativo": False, "nome": None, "papel": None,
-    "capturadas": 0, "concluido": False, "erro": None,
-}
-
-# Estado da porta da sala (lido pelas páginas de presença e de testes)
-# estado: aguardando | verificando | liberado | negado
-# ja_registrada: hora da presença anterior, se a pessoa já tinha entrado hoje
-porta = {
-    "estado": "aguardando", "progresso": 0, "nome": None, "papel": None,
-    "confianca": None, "hora": None, "ja_registrada": None,
-    "bloqueado_ate": 0.0, "reiniciar": False,
-}
-
-tentativa = None        # teste em andamento (dict) ou None
-ultimo_resultado = None  # última tentativa registrada
+trava_treino = threading.Lock()
 
 
-# ---------------------------------------------------------------- dados
-
-def carregar_pessoas():
-    if os.path.exists(PESSOAS_PATH):
-        with open(PESSOAS_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+@app.template_filter("data_br")
+def data_br(valor):
+    if not valor:
+        return ""
+    return datetime.strptime(str(valor)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
 
 
-def salvar_pessoas(pessoas):
-    with open(PESSOAS_PATH, "w", encoding="utf-8") as f:
-        json.dump(pessoas, f, ensure_ascii=False, indent=2)
+@app.context_processor
+def contexto():
+    return {"eu": g.get("usuario"), "DIAS": banco.DIAS, "PAPEIS": banco.PAPEIS}
 
 
-def contar_amostras(nome):
-    pasta = os.path.join(DATASET_DIR, nome)
-    return len(os.listdir(pasta)) if os.path.isdir(pasta) else 0
+def retreinar():
+    """Treina o modelo do servidor com todos os rostos aprovados."""
+    with trava_treino, banco.conexao() as db:
+        treinar_modelo(banco.rostos_aprovados(db))
 
 
-def carregar_presencas():
-    if os.path.exists(PRESENCAS_PATH):
-        with open(PRESENCAS_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+# ---------------------------------------------------------------- acesso
+
+def usuario_logado():
+    if "usuario" not in g:
+        g.usuario = None
+        if session.get("uid"):
+            with banco.conexao() as db:
+                g.usuario = banco.usuario(db, session["uid"])
+    return g.usuario
 
 
-def registrar_presenca(nome, papel, hora):
-    """Marca presença no dia de hoje; retorna a hora anterior se já havia."""
-    presencas = carregar_presencas()
-    hoje = presencas.setdefault(time.strftime("%Y-%m-%d"), {})
-    if nome in hoje:
-        return hoje[nome]["hora"]
-    hoje[nome] = {"papel": papel, "hora": hora}
-    with open(PRESENCAS_PATH, "w", encoding="utf-8") as f:
-        json.dump(presencas, f, ensure_ascii=False, indent=2)
-    return None
+def exige(*papeis):
+    """Exige login; com papéis, só eles (a administração entra em tudo)."""
+    def decorador(func):
+        @wraps(func)
+        def envolvida(*args, **kwargs):
+            u = usuario_logado()
+            if u is None:
+                return redirect(url_for("entrar", proximo=request.path))
+            if papeis and u["papel"] not in papeis and u["papel"] != "admin":
+                abort(403)
+            return func(*args, **kwargs)
+        return envolvida
+    return decorador
 
 
-def carregar_relatorio_config():
-    if os.path.exists(RELATORIO_CONFIG_PATH):
-        with open(RELATORIO_CONFIG_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+@app.before_request
+def carregar_usuario():
+    usuario_logado()
 
 
-def abrir_camera():
-    camera = cv2.VideoCapture(FONTE)
-    if not camera.isOpened():
-        raise RuntimeError(f"Não foi possível abrir a fonte de vídeo: {FONTE!r}")
-    return camera
+@app.errorhandler(403)
+def proibido(_):
+    return render_template("erro.html", titulo="Sem acesso",
+                           texto="Sua conta não tem acesso a esta página."), 403
 
 
-def ler_frame(camera, falhas):
-    """Lê um frame; após várias falhas seguidas reabre a câmera.
+@app.errorhandler(404)
+def nao_encontrado(_):
+    return render_template("erro.html", titulo="Página não encontrada",
+                           texto="O endereço não existe ou foi removido."), 404
 
-    Retorna (camera, frame ou None, falhas). Sem isso, se o DroidCam cair o
-    loop de vídeo ficaria preso para sempre segurando a câmera.
-    """
-    ok, frame = camera.read()
-    if ok:
-        return camera, girar_frame(frame, ROTACAO), 0
-    falhas += 1
-    time.sleep(0.05)
-    if falhas % 40 == 0:  # ~2 s sem imagem: tenta reconectar
-        camera.release()
-        camera = cv2.VideoCapture(FONTE)
-    return camera, None, falhas
-
-
-def frame_sem_sinal():
-    frame = np.full((480, 640, 3), 40, np.uint8)
-    cv2.putText(frame, "Sem sinal da camera - reconectando...", (60, 240),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (200, 200, 200), 2)
-    return frame
-
-
-def frame_para_jpeg(frame):
-    ok, jpeg = cv2.imencode(".jpg", frame)
-    return (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
-            + jpeg.tobytes() + b"\r\n") if ok else b""
-
-
-def estado_porta_publico():
-    return {k: porta[k] for k in
-            ("estado", "progresso", "nome", "papel", "confianca", "hora",
-             "ja_registrada")}
-
-
-# ---------------------------------------------------------------- decisões
-
-def registrar_decisao(decisao, nome, papel, confianca, marcar_presenca):
-    """Mostra a decisão na porta, marca a presença e fecha a tentativa.
-
-    marcar_presenca é falso na página de testes, para as tentativas não
-    entrarem na lista de presença do dia.
-    """
-    with trava_estado:
-        hora = time.strftime("%H:%M:%S")
-        ja_registrada = None
-        if decisao == "liberado" and marcar_presenca:
-            ja_registrada = registrar_presenca(nome, papel, hora)
-        porta.update(estado=decisao, nome=nome, papel=papel,
-                     confianca=confianca, hora=hora,
-                     ja_registrada=ja_registrada,
-                     progresso=FRAMES_PARA_CONFIRMAR,
-                     bloqueado_ate=time.time() + TEMPO_PORTA_ABERTA)
-        if tentativa is not None:
-            finalizar_tentativa(decisao, nome)
-
-
-def finalizar_tentativa(decisao, nome_reconhecido):
-    """Grava a tentativa em andamento (chamar com trava_estado)."""
-    global tentativa, ultimo_resultado
-    t = tentativa
-    tentativa = None
-    caso = CASOS_POR_ID[t["caso"]]
-    confiancas = t["confiancas"]
-
-    # sem decisão: registra o nome que o modelo mais "chutou" (se houve rosto)
-    if nome_reconhecido is None and t["previstos"]:
-        nome_reconhecido = Counter(t["previstos"]).most_common(1)[0][0]
-
-    resultado = {
-        "id": int(time.time() * 1000),
-        "data": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "caso": caso["id"],
-        "grupo": caso["grupo"],
-        "participante": t["participante"],
-        "tentativa": t["numero"],
-        "esperado": caso["esperado"],
-        "decisao": decisao,
-        "nome_reconhecido": nome_reconhecido,
-        "classificacao": classificar(caso, t["participante"], decisao,
-                                     nome_reconhecido),
-        "tempo": round(time.time() - t["inicio"], 2),
-        "frames_com_rosto": len(confiancas),
-        "confianca_media": (round(sum(confiancas) / len(confiancas), 1)
-                            if confiancas else None),
-        "confianca_min": round(min(confiancas), 1) if confiancas else None,
-    }
-    resultados = carregar_resultados()
-    resultados.append(resultado)
-    salvar_resultados(resultados)
-    ultimo_resultado = resultado
-
-
-def verificar_timeout():
-    with trava_estado:
-        if (tentativa is not None
-                and time.time() - tentativa["inicio"] > TIMEOUT_TENTATIVA):
-            finalizar_tentativa("sem_decisao", None)
-
-
-# ---------------------------------------------------------------- páginas
 
 @app.route("/")
-def index():
-    pessoas = carregar_pessoas()
-    lista = [
-        {"nome": nome, "papel": papel, "amostras": contar_amostras(nome)}
-        for nome, papel in sorted(pessoas.items())
-    ]
-    return render_template(
-        "index.html",
-        pessoas=lista,
-        total_professores=sum(1 for p in lista if p["papel"] == "Professor"),
-        total_estudantes=sum(1 for p in lista if p["papel"] == "Estudante"),
-        modelo_ok=os.path.exists(MODELO_PATH),
-        total_testes=len(carregar_resultados()),
-    )
+def inicio():
+    u = usuario_logado()
+    if u is None:
+        return redirect(url_for("entrar"))
+    return redirect(url_for({"aluno": "aluno", "professor": "professor",
+                             "admin": "admin"}[u["papel"]]))
 
 
-@app.route("/cadastro", methods=["GET", "POST"])
-def cadastro():
+@app.route("/entrar", methods=["GET", "POST"])
+def entrar():
+    erro = None
     if request.method == "POST":
-        nome = request.form.get("nome", "").strip()
-        papel = request.form.get("papel", "")
-        if not nome or papel not in PAPEIS:
-            return render_template("cadastro.html", papeis=PAPEIS,
-                                   erro="Preencha o nome e escolha o papel.")
-        captura.update(ativo=True, nome=nome, papel=papel,
-                       capturadas=0, concluido=False, erro=None)
-        return redirect(url_for("capturando"))
-    return render_template("cadastro.html", papeis=PAPEIS, erro=None)
+        matricula = request.form.get("matricula", "")
+        senha = request.form.get("senha", "")
+        with banco.conexao() as db:
+            u = banco.autenticar(db, matricula, senha)
+        if u is None:
+            erro = ("Matrícula ou senha incorretas. No primeiro acesso, "
+                    "crie sua senha em \"Primeiro acesso\".")
+        else:
+            session.clear()
+            session["uid"] = u["id"]
+            if senha == "admin":
+                flash("Troque a senha padrão antes de continuar.")
+                return redirect(url_for("conta"))
+            proximo = request.args.get("proximo", "")
+            return redirect(proximo if proximo.startswith("/") else url_for("inicio"))
+    return render_template("entrar.html", erro=erro)
 
 
-@app.route("/cadastro/capturando")
-def capturando():
-    if not captura["ativo"] and not captura["concluido"]:
-        return redirect(url_for("cadastro"))
-    return render_template("capturando.html", captura=captura,
-                           total=NUM_AMOSTRAS)
+@app.route("/primeiro-acesso", methods=["GET", "POST"])
+def primeiro_acesso():
+    """Aluno cria a senha. Se a matrícula já foi lançada por um professor,
+    só define a senha; senão, cria a conta de aluno."""
+    erro = None
+    form = request.form
+    if request.method == "POST":
+        matricula = form.get("matricula", "").strip()
+        nome = form.get("nome", "").strip()
+        senha = form.get("senha", "")
+        if not matricula or len(senha) < SENHA_MINIMA:
+            erro = f"Informe a matrícula e uma senha com pelo menos {SENHA_MINIMA} caracteres."
+        elif senha != form.get("confirmar", ""):
+            erro = "As duas senhas não são iguais."
+        else:
+            with banco.conexao() as db:
+                u = banco.usuario_por_matricula(db, matricula)
+                if u and u["senha_hash"]:
+                    erro = ("Essa matrícula já tem senha. Entre com ela ou "
+                            "peça à secretaria para redefinir.")
+                elif u:
+                    banco.definir_senha(db, u["id"], senha)
+                    uid = u["id"]
+                elif not nome:
+                    erro = "Informe seu nome completo."
+                else:
+                    uid = banco.criar_usuario(db, matricula, nome, "aluno", senha)
+            if not erro:
+                session.clear()
+                session["uid"] = uid
+                flash("Conta criada. Agora cadastre seu rosto para a chamada.")
+                return redirect(url_for("rosto"))
+    return render_template("primeiro_acesso.html", erro=erro, form=form)
 
 
-@app.route("/cadastro/status")
-def cadastro_status():
-    return jsonify(capturadas=captura["capturadas"], total=NUM_AMOSTRAS,
-                   concluido=captura["concluido"], erro=captura["erro"])
+@app.route("/sair", methods=["POST"])
+def sair():
+    session.clear()
+    return redirect(url_for("entrar"))
 
 
-@app.route("/remover/<nome>", methods=["POST"])
-def remover(nome):
-    pessoas = carregar_pessoas()
-    pessoas.pop(nome, None)
-    salvar_pessoas(pessoas)
-    shutil.rmtree(os.path.join(DATASET_DIR, nome), ignore_errors=True)
-
-    # retreina com quem sobrou (ou apaga o modelo se não sobrou ninguém)
-    if pessoas:
-        treinar_modelo()
-    else:
-        for arq in (MODELO_PATH, LABELS_PATH):
-            if os.path.exists(arq):
-                os.remove(arq)
-    return redirect(url_for("index"))
-
-
-# ---------------------------------------------------------------- presença
-
-@app.route("/presenca")
-def pagina_presenca():
-    if not os.path.exists(MODELO_PATH):
-        return redirect(url_for("index"))
-    return render_template("presenca.html", frames=FRAMES_PARA_CONFIRMAR,
-                           total_cadastrados=len(carregar_pessoas()))
+@app.route("/conta", methods=["GET", "POST"])
+@exige()
+def conta():
+    erro = None
+    if request.method == "POST":
+        nova = request.form.get("nova", "")
+        with banco.conexao() as db:
+            if not banco.autenticar(db, g.usuario["matricula"],
+                                    request.form.get("atual", "")):
+                erro = "A senha atual está incorreta."
+            elif len(nova) < SENHA_MINIMA or nova == "admin":
+                erro = f"A nova senha precisa ter pelo menos {SENHA_MINIMA} caracteres."
+            elif nova != request.form.get("confirmar", ""):
+                erro = "As duas senhas não são iguais."
+            else:
+                banco.definir_senha(db, g.usuario["id"], nova)
+                flash("Senha alterada.")
+                return redirect(url_for("inicio"))
+    return render_template("conta.html", erro=erro)
 
 
-@app.route("/presenca/status")
-def presenca_status():
-    hoje = carregar_presencas().get(time.strftime("%Y-%m-%d"), {})
-    lista = sorted(({"nome": n, **d} for n, d in hoje.items()),
-                   key=lambda p: p["hora"], reverse=True)
-    return jsonify(porta=estado_porta_publico(), presentes=lista)
+# ---------------------------------------------------------------- aluno
+
+@app.route("/aluno")
+@exige("aluno")
+def aluno():
+    with banco.conexao() as db:
+        resumo = banco.presencas_do_aluno(db, g.usuario["id"])
+        proximas = banco.proximas_aulas(
+            db, [r["disciplina"]["id"] for r in resumo])
+        entradas = db.execute("""
+            SELECT p.*, d.nome AS disciplina, s.nome AS sala FROM presencas p
+            JOIN horarios h ON h.id = p.horario_id
+            JOIN disciplinas d ON d.id = h.disciplina_id
+            JOIN salas s ON s.id = h.sala_id
+            WHERE p.usuario_id = ? ORDER BY p.data DESC, p.hora DESC LIMIT 8""",
+            (g.usuario["id"],)).fetchall()
+    return render_template("aluno.html", resumo=resumo, proximas=proximas[:4],
+                           entradas=entradas)
 
 
-@app.route("/presenca/csv")
-def presenca_csv():
-    """Lista de presença de todos os dias, para abrir no Excel."""
-    pessoas = carregar_pessoas()
+# ---------------------------------------------------------------- rosto
+
+# cadastro de rosto em andamento: {usuario_id: {"guia", "fotos"}}
+cadastros = {}
+trava_cadastros = threading.Lock()
+_detector = None
+
+
+def detector():
+    global _detector
+    if _detector is None:
+        _detector = carregar_detector()
+    return _detector
+
+
+@app.route("/rosto")
+@exige()
+def rosto():
+    return render_template("rosto.html", etapas=ETAPAS, total=NUM_AMOSTRAS,
+                           exigir_aprovacao=EXIGIR_APROVACAO)
+
+
+@app.route("/rosto/iniciar", methods=["POST"])
+@exige()
+def rosto_iniciar():
+    if not request.get_json(force=True).get("consentimento"):
+        return jsonify(erro="É preciso concordar com o uso da imagem."), 400
+    with banco.conexao() as db:
+        db.execute("UPDATE usuarios SET consentimento_em = "
+                   "datetime('now', 'localtime') WHERE id = ?",
+                   (g.usuario["id"],))
+    with trava_cadastros:
+        cadastros[g.usuario["id"]] = {"guia": GuiaCadastro(), "fotos": []}
+    return jsonify(ok=True)
+
+
+@app.route("/rosto/quadro", methods=["POST"])
+@exige()
+def rosto_quadro():
+    """Recebe um quadro (JPEG) da câmera do navegador e avança o cadastro."""
+    uid = g.usuario["id"]
+    cad = cadastros.get(uid)
+    if cad is None:
+        return jsonify(erro="Cadastro não iniciado."), 409
+    frame = cv2.imdecode(np.frombuffer(request.get_data(), np.uint8),
+                         cv2.IMREAD_COLOR)
+    if frame is None:
+        return jsonify(erro="Imagem inválida."), 400
+
+    r = detectar_rosto(detector(), frame)
+    guia = cad["guia"]
+    salvou = False
+    with trava_cadastros:
+        if r is not None and guia.processar(r):
+            cinza = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            cad["fotos"].append(recortar_alinhado(cinza, r))
+            salvou = True
+        concluido = guia.concluido
+        fotos = cad["fotos"]
+        if concluido:
+            cadastros.pop(uid, None)
+
+    resposta = {**guia.status(), "salvou": salvou, "rosto": None,
+                "concluido": concluido}
+    if r is not None:
+        x, y, w, h = r["caixa"]
+        alt, larg = frame.shape[:2]
+        resposta["rosto"] = [x / larg, y / alt, w / larg, h / alt]
+    if concluido:
+        salvar_fotos(os.path.join(DATASET_DIR, str(uid)), fotos)
+        aprovado = not EXIGIR_APROVACAO or g.usuario["papel"] == "admin"
+        with banco.conexao() as db:
+            banco.definir_rosto(db, uid, "aprovado" if aprovado else "pendente")
+        if aprovado or g.usuario["rosto"] == "aprovado":
+            retreinar()  # tira as fotos antigas do modelo (ou põe as novas)
+        resposta["situacao"] = "aprovado" if aprovado else "pendente"
+    return jsonify(resposta)
+
+
+@app.route("/rosto/pular", methods=["POST"])
+@exige()
+def rosto_pular():
+    cad = cadastros.get(g.usuario["id"])
+    if cad:
+        cad["guia"].pular()
+    return jsonify(ok=True)
+
+
+@app.route("/rosto/apagar", methods=["POST"])
+@exige()
+def rosto_apagar():
+    """O titular apaga a própria biometria (LGPD)."""
+    uid = g.usuario["id"]
+    shutil.rmtree(os.path.join(DATASET_DIR, str(uid)), ignore_errors=True)
+    with banco.conexao() as db:
+        banco.definir_rosto(db, uid, "sem")
+        db.execute("UPDATE usuarios SET consentimento_em = NULL WHERE id = ?",
+                   (uid,))
+    if g.usuario["rosto"] == "aprovado":
+        retreinar()
+    flash("Seu rosto foi apagado do sistema.")
+    return redirect(url_for("inicio"))
+
+
+@app.template_global()
+def amostras_rosto(usuario_id, quantas):
+    """Números de algumas fotos do cadastro, espalhadas entre a de frente e
+    as das voltas (que cobrem lados, cima/baixo e diagonais)."""
+    pasta = os.path.join(DATASET_DIR, str(usuario_id))
+    total = len([a for a in os.listdir(pasta) if a.endswith(".png")]
+                ) if os.path.isdir(pasta) else 0
+    if total <= quantas:
+        return list(range(total))
+    return sorted({round(i * (total - 1) / (quantas - 1))
+                   for i in range(quantas)})
+
+
+def pode_ver_rosto(db, usuario_id):
+    u = g.usuario
+    if u["papel"] == "admin" or u["id"] == usuario_id:
+        return True
+    return u["papel"] == "professor" and db.execute("""
+        SELECT 1 FROM matriculas m JOIN disciplinas d ON d.id = m.disciplina_id
+        WHERE m.aluno_id = ? AND d.professor_id = ?""",
+        (usuario_id, u["id"])).fetchone() is not None
+
+
+@app.route("/rosto/foto/<int:usuario_id>/<int:n>.png")
+@exige()
+def rosto_foto(usuario_id, n):
+    with banco.conexao() as db:
+        if not pode_ver_rosto(db, usuario_id):
+            abort(403)
+    caminho = os.path.join(DATASET_DIR, str(usuario_id), f"{n:03d}.png")
+    if not os.path.exists(caminho):
+        abort(404)
+    return send_file(caminho, mimetype="image/png", max_age=0)
+
+
+@app.route("/rostos")
+@exige("professor")
+def rostos():
+    """Rostos aguardando conferência (do professor: só os seus alunos)."""
+    with banco.conexao() as db:
+        if g.usuario["papel"] == "admin":
+            pendentes = db.execute(
+                "SELECT * FROM usuarios WHERE rosto = 'pendente' "
+                "ORDER BY rosto_em").fetchall()
+        else:
+            pendentes = db.execute("""
+                SELECT DISTINCT u.* FROM usuarios u
+                JOIN matriculas m ON m.aluno_id = u.id
+                JOIN disciplinas d ON d.id = m.disciplina_id
+                WHERE u.rosto = 'pendente' AND d.professor_id = ?
+                ORDER BY u.rosto_em""", (g.usuario["id"],)).fetchall()
+    return render_template("rostos.html", pendentes=pendentes)
+
+
+@app.route("/rostos/<int:usuario_id>/<acao>", methods=["POST"])
+@exige("professor")
+def rostos_decidir(usuario_id, acao):
+    if acao not in ("aprovar", "recusar"):
+        abort(404)
+    with banco.conexao() as db:
+        if not pode_ver_rosto(db, usuario_id):
+            abort(403)
+        u = banco.usuario(db, usuario_id)
+        banco.definir_rosto(db, usuario_id,
+                            "aprovado" if acao == "aprovar" else "recusado")
+    if acao == "recusar":
+        shutil.rmtree(os.path.join(DATASET_DIR, str(usuario_id)),
+                      ignore_errors=True)
+    retreinar()
+    flash(f"Rosto de {u['nome']} {'aprovado' if acao == 'aprovar' else 'recusado'}.")
+    return redirect(url_for("rostos"))
+
+
+# ---------------------------------------------------------------- professor
+
+def disciplinas_visiveis(db):
+    if g.usuario["papel"] == "admin":
+        return db.execute("""SELECT d.*, u.nome AS professor FROM disciplinas d
+                             JOIN usuarios u ON u.id = d.professor_id
+                             ORDER BY d.nome""").fetchall()
+    return db.execute("""SELECT d.*, u.nome AS professor FROM disciplinas d
+                         JOIN usuarios u ON u.id = d.professor_id
+                         WHERE d.professor_id = ? ORDER BY d.nome""",
+                      (g.usuario["id"],)).fetchall()
+
+
+def disciplina_ou_404(db, disciplina_id):
+    d = db.execute("""SELECT d.*, u.nome AS professor FROM disciplinas d
+                      JOIN usuarios u ON u.id = d.professor_id
+                      WHERE d.id = ?""", (disciplina_id,)).fetchone()
+    if d is None:
+        abort(404)
+    if g.usuario["papel"] != "admin" and d["professor_id"] != g.usuario["id"]:
+        abort(403)
+    return d
+
+
+@app.route("/professor")
+@exige("professor")
+def professor():
+    with banco.conexao() as db:
+        disciplinas = disciplinas_visiveis(db)
+        proximas = banco.proximas_aulas(db, [d["id"] for d in disciplinas])
+        alunos = {d["id"]: len(banco.alunos_da_disciplina(db, d["id"]))
+                  for d in disciplinas}
+        professores = db.execute(
+            "SELECT * FROM usuarios WHERE papel = 'professor' ORDER BY nome"
+        ).fetchall()
+    return render_template("professor.html", disciplinas=disciplinas,
+                           proximas=proximas[:5], alunos=alunos,
+                           professores=professores,
+                           pendentes=contar_pendentes())
+
+
+def contar_pendentes():
+    with banco.conexao() as db:
+        if g.usuario["papel"] == "admin":
+            return db.execute("SELECT COUNT(*) FROM usuarios "
+                              "WHERE rosto = 'pendente'").fetchone()[0]
+        return db.execute("""
+            SELECT COUNT(DISTINCT u.id) FROM usuarios u
+            JOIN matriculas m ON m.aluno_id = u.id
+            JOIN disciplinas d ON d.id = m.disciplina_id
+            WHERE u.rosto = 'pendente' AND d.professor_id = ?""",
+            (g.usuario["id"],)).fetchone()[0]
+
+
+@app.route("/disciplinas", methods=["POST"])
+@exige("professor")
+def disciplina_criar():
+    f = request.form
+    professor_id = g.usuario["id"]
+    if g.usuario["papel"] == "admin":
+        professor_id = int(f.get("professor_id") or 0)
+    if not f.get("codigo", "").strip() or not f.get("nome", "").strip() \
+            or not professor_id:
+        flash("Preencha o código, o nome e o professor da disciplina.")
+        return redirect(url_for("professor"))
+    try:
+        with banco.conexao() as db:
+            cur = db.execute("INSERT INTO disciplinas (codigo, nome, "
+                             "professor_id) VALUES (?, ?, ?)",
+                             (f["codigo"].strip(), f["nome"].strip(),
+                              professor_id))
+    except banco.sqlite3.IntegrityError:
+        flash("Já existe uma disciplina com esse código.")
+        return redirect(url_for("professor"))
+    flash("Disciplina criada. Agora adicione os horários e os alunos.")
+    return redirect(url_for("disciplina", disciplina_id=cur.lastrowid))
+
+
+@app.route("/disciplinas/<int:disciplina_id>")
+@exige("professor")
+def disciplina(disciplina_id):
+    hoje = date.today().isoformat()
+    data = request.args.get("data") or hoje
+    try:
+        datetime.strptime(data, "%Y-%m-%d")
+    except ValueError:
+        data = hoje
+    with banco.conexao() as db:
+        d = disciplina_ou_404(db, disciplina_id)
+        horarios = banco.horarios_da_disciplina(db, disciplina_id)
+        aulas = banco.aulas_do_dia(db, disciplina_id, data)
+        horario_id = request.args.get("horario", type=int)
+        aula = next((a for a in aulas if a["id"] == horario_id),
+                    aulas[0] if aulas else None)
+        lista = banco.chamada(db, aula["id"], data, disciplina_id) if aula else []
+        total_aulas, freq = banco.frequencia(db, disciplina_id)
+        salas = db.execute("SELECT * FROM salas ORDER BY nome").fetchall()
+        lista_alunos = {a["id"]: a for a in
+                        banco.alunos_da_disciplina(db, disciplina_id)}
+    return render_template(
+        "disciplina.html", d=d, horarios=horarios, aulas=aulas, aula=aula,
+        data=data, hoje=hoje, lista=lista, total_aulas=total_aulas,
+        freq=freq, salas=salas, lista_alunos=lista_alunos,
+        dia_semana=datetime.strptime(data, "%Y-%m-%d").weekday())
+
+
+@app.route("/disciplinas/<int:disciplina_id>/chamada")
+@exige("professor")
+def disciplina_chamada(disciplina_id):
+    """Lista da chamada em JSON (a página atualiza sozinha)."""
+    with banco.conexao() as db:
+        disciplina_ou_404(db, disciplina_id)
+        return jsonify(banco.chamada(db, request.args.get("horario", type=int),
+                                     request.args.get("data", ""),
+                                     disciplina_id))
+
+
+@app.route("/disciplinas/<int:disciplina_id>/marcar", methods=["POST"])
+@exige("professor")
+def disciplina_marcar(disciplina_id):
+    dados = request.get_json(force=True)
+    with banco.conexao() as db:
+        disciplina_ou_404(db, disciplina_id)
+        horario = db.execute("SELECT * FROM horarios WHERE id = ? AND "
+                             "disciplina_id = ?",
+                             (dados.get("horario"), disciplina_id)).fetchone()
+        matriculado = db.execute("SELECT 1 FROM matriculas WHERE "
+                                 "disciplina_id = ? AND aluno_id = ?",
+                                 (disciplina_id, dados.get("aluno"))).fetchone()
+        if not horario or not matriculado or dados.get("situacao") not in (
+                "presente", "atrasado", "falta"):
+            return jsonify(erro="Dados inválidos."), 400
+        banco.marcar_manual(db, dados["aluno"], horario["id"], dados["data"],
+                            dados["situacao"])
+    return jsonify(ok=True)
+
+
+@app.route("/disciplinas/<int:disciplina_id>/alunos", methods=["POST"])
+@exige("professor")
+def disciplina_alunos(disciplina_id):
+    """Matricula alunos: uma linha por aluno, "matrícula" ou
+    "matrícula; nome" (o nome cria a conta se ela ainda não existir)."""
+    adicionados, faltando = 0, []
+    with banco.conexao() as db:
+        disciplina_ou_404(db, disciplina_id)
+        for linha in request.form.get("lista", "").splitlines():
+            partes = [p.strip() for p in linha.replace(",", ";").split(";", 1)]
+            if not partes[0]:
+                continue
+            u = banco.usuario_por_matricula(db, partes[0])
+            if u is None and len(partes) > 1 and partes[1]:
+                uid = banco.criar_usuario(db, partes[0], partes[1], "aluno")
+            elif u is not None and u["papel"] == "aluno":
+                uid = u["id"]
+            else:
+                faltando.append(partes[0])
+                continue
+            adicionados += db.execute(
+                "INSERT OR IGNORE INTO matriculas VALUES (?, ?)",
+                (disciplina_id, uid)).rowcount
+    msg = f"{adicionados} aluno(s) matriculado(s)."
+    if faltando:
+        msg += (" Não encontrei: " + ", ".join(faltando)
+                + ". Para criar a conta, escreva \"matrícula; nome\".")
+    flash(msg)
+    return redirect(url_for("disciplina", disciplina_id=disciplina_id) + "#alunos")
+
+
+@app.route("/disciplinas/<int:disciplina_id>/alunos/<int:aluno_id>/remover",
+           methods=["POST"])
+@exige("professor")
+def disciplina_aluno_remover(disciplina_id, aluno_id):
+    with banco.conexao() as db:
+        disciplina_ou_404(db, disciplina_id)
+        db.execute("DELETE FROM matriculas WHERE disciplina_id = ? AND "
+                   "aluno_id = ?", (disciplina_id, aluno_id))
+    return redirect(url_for("disciplina", disciplina_id=disciplina_id) + "#alunos")
+
+
+@app.route("/disciplinas/<int:disciplina_id>/horarios", methods=["POST"])
+@exige("professor")
+def disciplina_horario(disciplina_id):
+    f = request.form
+    try:
+        dia = int(f["dia"])
+        inicio, fim = f["inicio"], f["fim"]
+        datetime.strptime(inicio, "%H:%M")
+        datetime.strptime(fim, "%H:%M")
+        assert 0 <= dia <= 6 and inicio < fim
+    except (KeyError, ValueError, AssertionError):
+        flash("Horário inválido: confira o dia e se o início vem antes do fim.")
+        return redirect(url_for("disciplina", disciplina_id=disciplina_id) + "#horarios")
+    with banco.conexao() as db:
+        disciplina_ou_404(db, disciplina_id)
+        db.execute("INSERT INTO horarios (disciplina_id, sala_id, dia_semana, "
+                   "inicio, fim) VALUES (?, ?, ?, ?, ?)",
+                   (disciplina_id, int(f["sala"]), dia, inicio, fim))
+    return redirect(url_for("disciplina", disciplina_id=disciplina_id) + "#horarios")
+
+
+@app.route("/disciplinas/<int:disciplina_id>/horarios/<int:horario_id>/remover",
+           methods=["POST"])
+@exige("professor")
+def disciplina_horario_remover(disciplina_id, horario_id):
+    with banco.conexao() as db:
+        disciplina_ou_404(db, disciplina_id)
+        db.execute("DELETE FROM horarios WHERE id = ? AND disciplina_id = ?",
+                   (horario_id, disciplina_id))
+    flash("Horário removido, junto com as presenças registradas nele.")
+    return redirect(url_for("disciplina", disciplina_id=disciplina_id) + "#horarios")
+
+
+@app.route("/disciplinas/<int:disciplina_id>/excluir", methods=["POST"])
+@exige("professor")
+def disciplina_excluir(disciplina_id):
+    with banco.conexao() as db:
+        d = disciplina_ou_404(db, disciplina_id)
+        db.execute("DELETE FROM disciplinas WHERE id = ?", (disciplina_id,))
+    flash(f"Disciplina {d['nome']} excluída.")
+    return redirect(url_for("professor"))
+
+
+@app.route("/disciplinas/<int:disciplina_id>/frequencia.csv")
+@exige("professor")
+def disciplina_csv(disciplina_id):
+    """Uma linha por aluno e uma coluna por aula (P, A ou F), para o Excel."""
+    with banco.conexao() as db:
+        d = disciplina_ou_404(db, disciplina_id)
+        aulas = banco.aulas_dadas(db, disciplina_id)
+        marcas = {(p["usuario_id"], p["horario_id"], p["data"]): p["situacao"]
+                  for p in db.execute("""
+                      SELECT p.* FROM presencas p JOIN horarios h
+                      ON h.id = p.horario_id WHERE h.disciplina_id = ?""",
+                      (disciplina_id,))}
+        total, freq = banco.frequencia(db, disciplina_id)
     saida = io.StringIO()
     escritor = csv.writer(saida, delimiter=";")
-    escritor.writerow(["data", "nome", "papel", "situacao", "hora_entrada"])
-    for data, presentes in sorted(carregar_presencas().items()):
-        for nome in sorted(set(pessoas) | set(presentes)):
-            p = presentes.get(nome)
-            escritor.writerow([data, nome, pessoas.get(nome, p and p["papel"]),
-                               "Presente" if p else "Ausente",
-                               p["hora"] if p else ""])
-    dados = ("\ufeff" + saida.getvalue()).encode("utf-8")
-    return send_file(io.BytesIO(dados), mimetype="text/csv",
-                     as_attachment=True, download_name="lista_presenca.csv")
-
-
-# ---------------------------------------------------------------- testes
-
-@app.route("/testes")
-def pagina_testes():
-    if not os.path.exists(MODELO_PATH):
-        return redirect(url_for("index"))
-    return render_template(
-        "testes.html",
-        casos=CASOS, nomes_decisao=NOMES_DECISAO,
-        frames=FRAMES_PARA_CONFIRMAR,
-        tentativas_por_caso=TENTATIVAS_POR_CASO,
-        timeout=TIMEOUT_TENTATIVA,
-        config=carregar_relatorio_config(),
-    )
-
-
-@app.route("/testes/dados")
-def testes_dados():
-    """Tudo que a página de testes precisa para se redesenhar."""
-    verificar_timeout()
-    pessoas = carregar_pessoas()
-    resultados = carregar_resultados()
-
-    contagem = Counter((r["caso"], r["participante"]) for r in resultados)
-    matriz = {
-        c["id"]: {p: contagem[(c["id"], p)]
-                  for p in participantes_do_caso(c, pessoas)}
-        for c in CASOS
-    }
-    with trava_estado:
-        t = None
-        if tentativa is not None:
-            t = {k: tentativa[k] for k in ("caso", "participante", "numero")}
-            t["decorrido"] = round(time.time() - tentativa["inicio"], 1)
-        return jsonify(
-            porta=estado_porta_publico(),
-            tentativa=t,
-            ultimo=ultimo_resultado,
-            matriz=matriz,
-            geral=calcular_metricas(resultados),
-            por_caso=metricas_por(resultados, "caso"),
-            resultados=resultados[::-1],
-        )
-
-
-@app.route("/testes/iniciar", methods=["POST"])
-def testes_iniciar():
-    global tentativa
-    dados = request.get_json(force=True)
-    caso = CASOS_POR_ID.get(dados.get("caso"))
-    participante = dados.get("participante")
-    if caso is None or participante not in participantes_do_caso(
-            caso, carregar_pessoas()):
-        return jsonify(erro="Caso ou participante inválido."), 400
-
-    feitas = sum(1 for r in carregar_resultados()
-                 if r["caso"] == caso["id"] and r["participante"] == participante)
-    with trava_estado:
-        if tentativa is not None:
-            return jsonify(erro="Já existe uma tentativa em andamento."), 409
-        tentativa = {
-            "caso": caso["id"], "participante": participante,
-            "numero": feitas + 1, "inicio": time.time(),
-            "confiancas": [], "previstos": [],
-        }
-        # começa do zero: fecha a porta e zera a contagem de frames
-        porta.update(estado="aguardando", progresso=0, bloqueado_ate=0.0,
-                     reiniciar=True)
-    return jsonify(ok=True)
-
-
-@app.route("/testes/cancelar", methods=["POST"])
-def testes_cancelar():
-    global tentativa
-    with trava_estado:
-        tentativa = None
-    return jsonify(ok=True)
-
-
-@app.route("/testes/remover/<int:id_resultado>", methods=["POST"])
-def testes_remover(id_resultado):
-    global ultimo_resultado
-    resultados = [r for r in carregar_resultados() if r["id"] != id_resultado]
-    salvar_resultados(resultados)
-    if ultimo_resultado and ultimo_resultado["id"] == id_resultado:
-        ultimo_resultado = None
-    return jsonify(ok=True)
-
-
-@app.route("/testes/limpar", methods=["POST"])
-def testes_limpar():
-    global ultimo_resultado
-    salvar_resultados([])
-    ultimo_resultado = None
-    return jsonify(ok=True)
-
-
-@app.route("/testes/csv")
-def testes_csv():
-    colunas = ["data", "caso", "grupo", "participante", "tentativa",
-               "esperado", "decisao", "nome_reconhecido", "classificacao",
-               "tempo", "frames_com_rosto", "confianca_media", "confianca_min"]
-    saida = io.StringIO()
-    # ";" e BOM para o Excel em português abrir certinho
-    escritor = csv.DictWriter(saida, fieldnames=colunas, delimiter=";",
-                              extrasaction="ignore")
-    escritor.writeheader()
-    escritor.writerows(carregar_resultados())
+    escritor.writerow(["matricula", "nome"]
+                      + [f"{data_br(a['data'])} {a['inicio']}" for a in aulas]
+                      + ["presencas", "faltas", "frequencia_%"])
+    for f in freq:
+        linha = [f["matricula"], f["nome"]]
+        for a in aulas:
+            s = marcas.get((f["id"], a["horario_id"], a["data"]))
+            linha.append({"presente": "P", "atrasado": "A"}.get(s, "F"))
+        escritor.writerow(linha + [f["presencas"], f["faltas"],
+                                   "" if f["pct"] is None else f["pct"]])
     dados = ("﻿" + saida.getvalue()).encode("utf-8")
-    return send_file(io.BytesIO(dados), mimetype="text/csv",
-                     as_attachment=True, download_name="resultados_testes.csv")
+    return send_file(io.BytesIO(dados), mimetype="text/csv", as_attachment=True,
+                     download_name=f"frequencia_{d['codigo']}.csv")
 
 
-def parametros_do_prototipo():
-    return {
-        "limiar": LIMIAR_CONFIANCA, "frames": FRAMES_PARA_CONFIRMAR,
-        "amostras": NUM_AMOSTRAS, "timeout": TIMEOUT_TENTATIVA,
-        "tentativas": TENTATIVAS_POR_CASO, "rotacao": ROTACAO,
-    }
+# ---------------------------------------------------------------- administração
+
+@app.route("/admin")
+@exige("admin")
+def admin():
+    with banco.conexao() as db:
+        usuarios = db.execute("SELECT * FROM usuarios ORDER BY papel != 'admin', "
+                              "papel != 'professor', nome").fetchall()
+        salas = db.execute("SELECT * FROM salas ORDER BY nome").fetchall()
+    return render_template("admin.html", usuarios=usuarios, salas=salas,
+                           pendentes=contar_pendentes(),
+                           servidor=request.host_url.rstrip("/"))
 
 
-@app.route("/testes/relatorio", methods=["POST"])
-def testes_relatorio():
-    # python-docx e matplotlib só são exigidos aqui
-    from relatorio import gerar_docx, gerar_latex
-
-    config = {k: request.form.get(k, "").strip() for k in
-              ("titulo", "autor", "curso", "instituicao", "cidade", "camera")}
-    config["anonimizar"] = request.form.get("anonimizar") == "on"
-    with open(RELATORIO_CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(config, f, ensure_ascii=False, indent=2)
-
-    gerar = gerar_latex if request.form.get("formato") == "latex" else gerar_docx
-    arquivo = gerar(config, parametros_do_prototipo(), carregar_resultados(),
-                    carregar_pessoas())
-    return send_file(arquivo, as_attachment=True,
-                     download_name=os.path.basename(arquivo))
-
-
-# ---------------------------------------------------------------- vídeo
-
-@app.route("/video/cadastro")
-def video_cadastro():
-    return Response(gerar_video_cadastro(),
-                    mimetype="multipart/x-mixed-replace; boundary=frame")
-
-
-def gerar_video_cadastro():
-    if not captura["ativo"]:
-        return
-    with trava_camera:
-        cascade = carregar_cascade()
+@app.route("/admin/usuarios", methods=["POST"])
+@exige("admin")
+def admin_usuario_criar():
+    f = request.form
+    if not all(f.get(k, "").strip() for k in ("matricula", "nome", "senha")) \
+            or f.get("papel") not in banco.PAPEIS:
+        flash("Preencha matrícula, nome, papel e senha.")
+    else:
         try:
-            camera = abrir_camera()
-        except RuntimeError as e:
-            captura.update(ativo=False, erro=str(e))
-            return
-
-        nome = captura["nome"]
-        pasta = os.path.join(DATASET_DIR, nome)
-        os.makedirs(pasta, exist_ok=True)
-        falhas = 0
-        try:
-            while captura["ativo"] and captura["capturadas"] < NUM_AMOSTRAS:
-                camera, frame, falhas = ler_frame(camera, falhas)
-                if frame is None:
-                    yield frame_para_jpeg(frame_sem_sinal())
-                    continue
-                cinza = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                rosto = detectar_rosto(cascade, cinza)
-
-                if rosto is not None:
-                    x, y, w, h = rosto
-                    recorte = preprocessar_rosto(cinza[y:y + h, x:x + w])
-                    n = captura["capturadas"]
-                    cv2.imwrite(os.path.join(pasta, f"{n:03d}.png"), recorte)
-                    captura["capturadas"] = n + 1
-                    cv2.rectangle(frame, (x, y), (x + w, y + h),
-                                  (0, 200, 0), 2)
-
-                yield frame_para_jpeg(frame)
-                time.sleep(0.05)  # dá tempo de variar a pose entre amostras
-
-            if captura["capturadas"] >= NUM_AMOSTRAS:
-                pessoas = carregar_pessoas()
-                pessoas[nome] = captura["papel"]
-                salvar_pessoas(pessoas)
-                treinar_modelo()
-                captura["concluido"] = True
-        finally:
-            captura["ativo"] = False
-            camera.release()
+            with banco.conexao() as db:
+                banco.criar_usuario(db, f["matricula"], f["nome"], f["papel"],
+                                    f["senha"])
+            flash(f"{banco.PAPEIS[f['papel']]} {f['nome']} criado.")
+        except banco.sqlite3.IntegrityError:
+            flash("Essa matrícula já existe.")
+    return redirect(url_for("admin"))
 
 
-@app.route("/video/reconhecimento")
-def video_reconhecimento():
-    marcar_presenca = request.args.get("modo") != "testes"
-    return Response(gerar_video_reconhecimento(marcar_presenca),
-                    mimetype="multipart/x-mixed-replace; boundary=frame")
+@app.route("/admin/usuarios/<int:usuario_id>/senha", methods=["POST"])
+@exige("admin")
+def admin_usuario_senha(usuario_id):
+    """Apaga a senha: a pessoa cria outra em "Primeiro acesso"."""
+    with banco.conexao() as db:
+        db.execute("UPDATE usuarios SET senha_hash = NULL WHERE id = ?",
+                   (usuario_id,))
+        u = banco.usuario(db, usuario_id)
+    flash(f"Senha de {u['nome']} apagada. Peça para criar outra em "
+          "\"Primeiro acesso\".")
+    return redirect(url_for("admin"))
 
 
-def gerar_video_reconhecimento(marcar_presenca=True):
-    """Reconhece o maior rosto do frame e decide se registra a presença.
+@app.route("/admin/usuarios/<int:usuario_id>/excluir", methods=["POST"])
+@exige("admin")
+def admin_usuario_excluir(usuario_id):
+    if usuario_id == g.usuario["id"]:
+        flash("Você não pode excluir a própria conta.")
+        return redirect(url_for("admin"))
+    try:
+        with banco.conexao() as db:
+            u = banco.usuario(db, usuario_id)
+            db.execute("DELETE FROM usuarios WHERE id = ?", (usuario_id,))
+    except banco.sqlite3.IntegrityError:
+        flash("Esse professor tem disciplinas. Exclua ou passe as "
+              "disciplinas para outro professor antes.")
+        return redirect(url_for("admin"))
+    shutil.rmtree(os.path.join(DATASET_DIR, str(usuario_id)), ignore_errors=True)
+    if u["rosto"] == "aprovado":
+        retreinar()
+    flash(f"{u['nome']} excluído, com o rosto e as presenças.")
+    return redirect(url_for("admin"))
 
-    São precisos FRAMES_PARA_CONFIRMAR frames seguidos com a mesma pessoa
-    reconhecida para liberar, ou com rosto desconhecido para negar. Depois
-    de uma decisão a porta fica TEMPO_PORTA_ABERTA segundos sem decidir de
-    novo (porta aberta ou mensagem de não reconhecido na tela).
-    """
-    if not os.path.exists(MODELO_PATH):
-        return
-    with trava_camera:
-        with open(LABELS_PATH, encoding="utf-8") as f:
-            labels = {int(k): v for k, v in json.load(f).items()}
-        pessoas = carregar_pessoas()
 
-        reconhecedor = cv2.face.LBPHFaceRecognizer_create()
-        reconhecedor.read(MODELO_PATH)
-        cascade = carregar_cascade()
-        try:
-            camera = abrir_camera()
-        except RuntimeError:
-            return
+@app.route("/admin/salas", methods=["POST"])
+@exige("admin")
+def admin_sala_criar():
+    nome = request.form.get("nome", "").strip()
+    try:
+        with banco.conexao() as db:
+            banco.criar_sala(db, nome)
+        flash(f"{nome} criada. Use o token dela no totem.")
+    except banco.sqlite3.IntegrityError:
+        flash("Já existe uma sala com esse nome.")
+    return redirect(url_for("admin") + "#salas")
 
-        ultimo_id = None      # id da pessoa, ou -1 para desconhecido
-        sequencia = []        # confianças dos frames seguidos de ultimo_id
-        falhas = 0
-        try:
-            while True:
-                camera, frame, falhas = ler_frame(camera, falhas)
-                verificar_timeout()
-                if frame is None:
-                    yield frame_para_jpeg(frame_sem_sinal())
-                    continue
-                cinza = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                rosto = detectar_rosto(cascade, cinza)
 
-                with trava_estado:
-                    if porta["reiniciar"]:
-                        porta["reiniciar"] = False
-                        ultimo_id, sequencia = None, []
-                    bloqueado = time.time() < porta["bloqueado_ate"]
-                    if not bloqueado and porta["estado"] in ("liberado", "negado"):
-                        porta.update(estado="aguardando", progresso=0)
+@app.route("/admin/salas/<int:sala_id>/<acao>", methods=["POST"])
+@exige("admin")
+def admin_sala(sala_id, acao):
+    with banco.conexao() as db:
+        if acao == "excluir":
+            db.execute("DELETE FROM salas WHERE id = ?", (sala_id,))
+        elif acao == "novo-token":
+            db.execute("UPDATE salas SET token = ? WHERE id = ?",
+                       (banco.secrets.token_urlsafe(18), sala_id))
+            flash("Token trocado. Atualize o totem dessa sala.")
+        else:
+            abort(404)
+    return redirect(url_for("admin") + "#salas")
 
-                if rosto is None:
-                    ultimo_id, sequencia = None, []
-                    if not bloqueado:
-                        porta.update(estado="aguardando", progresso=0)
-                    yield frame_para_jpeg(frame)
-                    continue
 
-                x, y, w, h = rosto
-                recorte = preprocessar_rosto(cinza[y:y + h, x:x + w])
-                id_pessoa, confianca = reconhecedor.predict(recorte)
-                reconhecido = confianca <= LIMIAR_CONFIANCA
-                nome = labels.get(id_pessoa, "?") if reconhecido else None
+# ---------------------------------------------------------------- API dos totens
 
-                with trava_estado:
-                    if tentativa is not None:
-                        tentativa["confiancas"].append(confianca)
-                        if nome:
-                            tentativa["previstos"].append(nome)
+def sala_do_totem():
+    with banco.conexao() as db:
+        sala = banco.sala_por_token(db, request.headers.get("X-Totem-Token"))
+        if sala is None:
+            abort(401)
+        db.execute("UPDATE salas SET ultimo_contato = datetime('now', "
+                   "'localtime') WHERE id = ?", (sala["id"],))
+    return sala
 
-                if bloqueado:
-                    # porta já respondeu: só desenha o resultado
-                    if porta["estado"] == "liberado":
-                        texto, cor = f"PRESENTE: {porta['nome']}", (0, 200, 0)
-                    else:
-                        texto, cor = "NAO RECONHECIDO", (0, 0, 255)
-                else:
-                    chave = id_pessoa if reconhecido else -1
-                    if chave != ultimo_id:
-                        ultimo_id, sequencia = chave, []
-                    sequencia.append(confianca)
-                    porta.update(estado="verificando",
-                                 progresso=len(sequencia))
 
-                    if len(sequencia) >= FRAMES_PARA_CONFIRMAR:
-                        media = round(sum(sequencia) / len(sequencia), 1)
-                        if reconhecido:
-                            registrar_decisao("liberado", nome,
-                                              pessoas.get(nome, "?"), media,
-                                              marcar_presenca)
-                            texto, cor = f"PRESENTE: {nome}", (0, 200, 0)
-                        else:
-                            registrar_decisao("negado", None, None, media,
-                                              marcar_presenca)
-                            texto, cor = "NAO RECONHECIDO", (0, 0, 255)
-                        ultimo_id, sequencia = None, []
-                    else:
-                        texto = (f"Verificando... "
-                                 f"{len(sequencia)}/{FRAMES_PARA_CONFIRMAR}")
-                        cor = (0, 220, 220)
+@app.route("/api/totem/pessoas")
+def api_pessoas():
+    """Quem o totem da sala precisa reconhecer (e a versão de cada rosto)."""
+    sala = sala_do_totem()
+    with banco.conexao() as db:
+        pessoas = [{"id": p["id"], "nome": p["nome"], "versao": p["rosto_em"]}
+                   for p in banco.pessoas_da_sala(db, sala["id"])]
+    return jsonify(sala=sala["nome"], pessoas=pessoas,
+                   hora_servidor=datetime.now().isoformat(timespec="seconds"))
 
-                cv2.rectangle(frame, (x, y), (x + w, y + h), cor, 2)
-                cv2.putText(frame, texto, (x, y - 10),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, cor, 2)
-                cv2.putText(frame, f"conf: {confianca:.1f}", (x, y + h + 22),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, cor, 2)
-                yield frame_para_jpeg(frame)
-        finally:
-            camera.release()
+
+@app.route("/api/totem/rosto/<int:usuario_id>.zip")
+def api_rosto(usuario_id):
+    sala = sala_do_totem()
+    with banco.conexao() as db:
+        if usuario_id not in {p["id"] for p in banco.pessoas_da_sala(db, sala["id"])}:
+            abort(404)
+    pasta = os.path.join(DATASET_DIR, str(usuario_id))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for arquivo in sorted(os.listdir(pasta)):
+            z.write(os.path.join(pasta, arquivo), arquivo)
+    buf.seek(0)
+    return send_file(buf, mimetype="application/zip")
+
+
+def momento_do_totem(dados):
+    """Hora em que o totem leu o rosto (pode ser antes, se estava sem rede)."""
+    try:
+        return datetime.fromisoformat(dados["momento"])
+    except (KeyError, TypeError, ValueError):
+        return datetime.now()
+
+
+@app.route("/api/totem/presenca", methods=["POST"])
+def api_presenca():
+    sala = sala_do_totem()
+    dados = request.get_json(force=True)
+    with banco.conexao() as db:
+        r = banco.registrar_presenca_totem(
+            db, sala["id"], int(dados["usuario_id"]), dados.get("confianca"),
+            momento_do_totem(dados))
+    return jsonify(r)
+
+
+@app.route("/api/totem/leitura", methods=["POST"])
+def api_leitura():
+    """Rosto não reconhecido: só registra para auditoria."""
+    sala = sala_do_totem()
+    dados = request.get_json(force=True)
+    with banco.conexao() as db:
+        banco.registrar_leitura(db, sala["id"], momento_do_totem(dados), None,
+                                "desconhecido", dados.get("confianca"))
+    return jsonify(ok=True)
 
 
 if __name__ == "__main__":
-    print(f"Fonte de vídeo: {FONTE!r} | Rotação: {ROTACAO}°")
-    print("Abra http://localhost:5000 no navegador")
-    app.run(host="0.0.0.0", port=5000, threaded=True)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    adicionar_argumentos_video(parser)
+    parser.add_argument("--https", action="store_true",
+                        help="HTTPS com certificado temporário: necessário "
+                             "para o navegador do celular liberar a câmera")
+    parser.add_argument("--porta", type=int, default=5000)
+    args = parser.parse_args()
+    camera_web.configurar(args.fonte, args.rotacao)
+
+    protocolo = "https" if args.https else "http"
+    print(f"Fonte de vídeo: {args.fonte!r} | Rotação: {args.rotacao}°")
+    print(f"Abra {protocolo}://localhost:{args.porta} no navegador")
+    app.run(host="0.0.0.0", port=args.porta, threaded=True,
+            ssl_context="adhoc" if args.https else None)

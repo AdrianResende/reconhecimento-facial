@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}
+  <div class="cabeca">
+    <h1>{{ titulo }}</h1>
+    <p>{{ texto }}</p>
+  </div>
+  <a class="botao secundario" href="{{ url_for('inicio') }}">Voltar ao início</a>
+{% endblock %}

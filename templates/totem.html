@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Totem da {{ sala.nome }}{% endblock %}
+{% block conteudo %}
+  <div class="cabeca cabeca-linha">
+    <div>
+      <h1>Totem da {{ sala.nome }}</h1>
+      <p id="aula">{% if aula %}{{ aula.disciplina }}, {{ aula.inicio }}–{{ aula.fim }}{% else %}Nenhuma aula nesta sala agora. Rostos reconhecidos acendem a luz vermelha.{% endif %}</p>
+    </div>
+  </div>
+  <div class="colunas">
+    <div class="camera"><img src="{{ url_for('camera.video_totem', sala_id=sala.id) }}" alt="Câmera do totem"></div>
+    <div>
+      {% include "_luz.html" %}
+      <h2 style="margin:28px 0 12px">Entraram nesta aula</h2>
+      <div class="tabela-rolagem"><table id="presentes"></table></div>
+    </div>
+  </div>
+  <p class="mudo pequeno" style="margin-top:14px">Esta tela usa a câmera ligada ao servidor (fase 1, com o notebook).
+    Nas salas, o mesmo papel é feito pelo totem.py no Raspberry, com LEDs no lugar da tela.</p>
+
+  <script>
+    async function atualizar() {
+      try {
+        const s = await (await fetch("{{ url_for('camera.totem_estado', sala_id=sala.id) }}")).json();
+        atualizarLuz(s.luz);
+        document.getElementById("aula").textContent = s.aula
+          ? `${s.aula.disciplina}, ${s.aula.inicio}–${s.aula.fim}`
+          : "Nenhuma aula nesta sala agora. Rostos reconhecidos acendem a luz vermelha.";
+        document.getElementById("presentes").innerHTML = s.presentes.length
+          ? s.presentes.map(p => {
+              const l = p.situacao === "atrasado" ? "A" : "P";
+              return `<tr><td><span class="marca ${l}">${l}</span></td><td>${esc(p.nome)}</td><td class="num">${p.hora}</td></tr>`;
+            }).join("")
+          : '<tr><td class="vazio">Ninguém ainda.</td></tr>';
+      } catch (e) { /* servidor reiniciando: tenta de novo */ }
+    }
+    setInterval(atualizar, 400);
+    atualizar();
+  </script>
+{% endblock %}

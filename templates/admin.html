@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block titulo %}Administração{% endblock %}
+{% block conteudo %}
+  <div class="cabeca">
+    <h1>Administração</h1>
+    <p>Contas, salas e totens.
+      {% if pendentes %}<a href="{{ url_for('rostos') }}">{{ pendentes }} rosto(s) aguardando conferência</a>.{% endif %}</p>
+  </div>
+
+  <section id="salas">
+    <h2>Salas e totens</h2>
+    <div class="colunas">
+      <div class="tabela-rolagem">
+        <table>
+          <tr><th>Sala</th><th>Totem</th><th></th></tr>
+          {% for s in salas %}
+            <tr>
+              <td style="white-space:nowrap"><strong>{{ s.nome }}</strong></td>
+              <td>
+                {% if s.ultimo_contato %}<span class="pequeno">Último contato {{ s.ultimo_contato | data_br }} às {{ s.ultimo_contato[11:16] }}</span>
+                {% else %}<span class="mudo pequeno">Nenhum totem conectado</span>{% endif %}
+                <details style="margin-top:6px">
+                  <summary class="pequeno">Como ligar o totem</summary>
+                  <pre class="pequeno" style="white-space:pre-wrap;word-break:break-all;margin-top:6px;background:#f5f7f4;padding:8px;border-radius:4px">python totem.py picamera --servidor {{ servidor }} --token {{ s.token }}</pre>
+                </details>
+              </td>
+              <td class="acoes-celula">
+                <a class="botao leve" href="{{ url_for('camera.totem_tela', sala_id=s.id) }}">Totem nesta tela</a>
+                <form class="linha" method="post" action="{{ url_for('admin_sala', sala_id=s.id, acao='novo-token') }}"
+                      onsubmit="return confirm('Trocar o token? O totem atual da sala para de funcionar até ser atualizado.')">
+                  <button class="botao leve">Trocar token</button></form>
+                <form class="linha" method="post" action="{{ url_for('admin_sala', sala_id=s.id, acao='excluir') }}"
+                      onsubmit="return confirm('Excluir {{ s.nome }}? Os horários nela e as presenças desses horários são apagados.')">
+                  <button class="botao perigo">Excluir</button></form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="vazio">Nenhuma sala.</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      <form method="post" action="{{ url_for('admin_sala_criar') }}" class="folha">
+        <h2>Nova sala</h2>
+        <label class="campo"><span>Nome</span><input type="text" name="nome" placeholder="Ex.: Sala 204" required></label>
+        <div class="acoes"><button class="botao">Criar sala</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="usuarios">
+    <h2>Contas</h2>
+    <div class="colunas">
+      <div class="tabela-rolagem">
+        <table>
+          <tr><th>Nome</th><th>Papel</th><th>Rosto</th><th></th></tr>
+          {% for u in usuarios %}
+            <tr>
+              <td>{{ u.nome }}<div class="mudo pequeno">{{ u.matricula }}{% if not u.senha_hash %}, sem senha{% endif %}</div></td>
+              <td>{{ PAPEIS[u.papel] }}</td>
+              <td><span class="etiqueta {{ u.rosto }}">{{ {'sem': 'Não cadastrado', 'pendente': 'Para conferir', 'aprovado': 'Aprovado', 'recusado': 'Recusado'}[u.rosto] }}</span></td>
+              <td class="acoes-celula">
+                {% if u.id != eu.id %}
+                  <form class="linha" method="post" action="{{ url_for('admin_usuario_senha', usuario_id=u.id) }}"
+                        onsubmit="return confirm('Apagar a senha de {{ u.nome }}? A pessoa cria outra em Primeiro acesso.')">
+                    <button class="botao leve">Redefinir senha</button></form>
+                  <form class="linha" method="post" action="{{ url_for('admin_usuario_excluir', usuario_id=u.id) }}"
+                        onsubmit="return confirm('Excluir {{ u.nome }} com o rosto e as presenças?')">
+                    <button class="botao perigo">Excluir</button></form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </table>
+      </div>
+      <form method="post" action="{{ url_for('admin_usuario_criar') }}" class="folha">
+        <h2>Nova conta</h2>
+        <label class="campo"><span>Papel</span>
+          <select name="papel">
+            <option value="professor">Professor</option>
+            <option value="aluno">Aluno</option>
+            <option value="admin">Administração</option>
+          </select></label>
+        <label class="campo"><span>Matrícula</span><input type="text" name="matricula" required></label>
+        <label class="campo"><span>Nome completo</span><input type="text" name="nome" required></label>
+        <label class="campo"><span>Senha inicial</span><input type="text" name="senha" minlength="6" required>
+          <small>Passe para a pessoa; ela pode trocar em "Minha conta".</small></label>
+        <div class="acoes"><button class="botao">Criar conta</button></div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block titulo %}{{ d.nome }}{% endblock %}
+{% block conteudo %}
+  <div class="cabeca">
+    <h1>{{ d.nome }}</h1>
+    <p>{{ d.codigo }}, {{ d.professor }}.
+      {% for h in horarios %}{{ DIAS[h.dia_semana] }} {{ h.inicio }}–{{ h.fim }} na {{ h.sala }}{% if not loop.last %}; {% endif %}{% else %}Sem horários ainda.{% endfor %}</p>
+  </div>
+
+  <nav class="abas" aria-label="Seções da disciplina">
+    <a href="#chamada">Chamada</a>
+    <a href="#frequencia">Frequência</a>
+    <a href="#alunos">Alunos ({{ freq|length }})</a>
+    <a href="#horarios">Horários e salas</a>
+  </nav>
+
+  <section id="chamada" class="aba">
+    <form method="get" class="cabeca-linha" style="margin-bottom:20px">
+      <div class="grade-campos" style="flex:1;max-width:520px">
+        <label class="campo" style="margin:0"><span>Data</span>
+          <input type="date" name="data" value="{{ data }}" max="{{ hoje }}" onchange="this.form.submit()"></label>
+        {% if aulas|length > 1 %}
+          <label class="campo" style="margin:0"><span>Aula</span>
+            <select name="horario" onchange="this.form.submit()">
+              {% for a in aulas %}<option value="{{ a.id }}" {% if aula and a.id == aula.id %}selected{% endif %}>{{ a.inicio }}–{{ a.fim }}, {{ a.sala }}</option>{% endfor %}
+            </select></label>
+        {% endif %}
+      </div>
+      {% if aula and data == hoje %}
+        <a class="botao secundario" href="{{ url_for('camera.totem_tela', sala_id=aula.sala_id) }}">Abrir o totem da {{ aula.sala }} nesta tela</a>
+      {% endif %}
+    </form>
+
+    {% if not aula %}
+      <p class="mudo">Não há aula desta disciplina em {{ DIAS[dia_semana]|lower }}, {{ data | data_br }}.
+        {% if not horarios %}Cadastre os horários em <a href="#horarios">Horários e salas</a>.{% endif %}</p>
+    {% else %}
+      <div class="placar" aria-live="polite">
+        <div><span class="marca P">P</span><b id="n-P">0</b> presentes</div>
+        <div><span class="marca A">A</span><b id="n-A">0</b> atrasados</div>
+        <div><span class="marca F">F</span><b id="n-F">0</b> faltas</div>
+      </div>
+      <div class="tabela-rolagem">
+        <table class="chamada">
+          <thead><tr><th>Aluno</th><th>Entrada</th><th>Marcar</th></tr></thead>
+          <tbody id="lista"></tbody>
+        </table>
+      </div>
+      <p class="mudo pequeno" style="margin-top:8px">
+        {% if data == hoje %}A lista atualiza sozinha enquanto os alunos passam pelo totem. {% endif %}
+        Clique em P, A ou F para corrigir a presença de um aluno.</p>
+    {% endif %}
+  </section>
+
+  <section id="frequencia" class="aba">
+    <div class="cabeca-linha" style="margin-bottom:14px">
+      <h2>Frequência em {{ total_aulas }} aula(s) dada(s)</h2>
+      <a class="botao secundario" href="{{ url_for('disciplina_csv', disciplina_id=d.id) }}">Baixar planilha (CSV)</a>
+    </div>
+    <div class="tabela-rolagem">
+      <table>
+        <tr><th>Aluno</th><th>Presenças</th><th>Atrasos</th><th>Faltas</th><th>Frequência</th></tr>
+        {% for f in freq %}
+          <tr>
+            <td>{{ f.nome }}<div class="mudo pequeno">{{ f.matricula }}</div></td>
+            <td class="num">{{ f.presencas }}</td>
+            <td class="num">{{ f.atrasos }}</td>
+            <td class="num">{{ f.faltas }}</td>
+            <td style="min-width:170px">{% if f.pct is none %}<span class="mudo">–</span>{% else %}
+              <div style="display:flex;align-items:center;gap:10px">
+                <div class="barra-freq {% if f.pct < 75 %}baixa{% endif %}" style="flex:1"><i style="width:{{ f.pct }}%"></i></div>
+                <span class="num">{{ f.pct }}%</span></div>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="vazio">Nenhum aluno matriculado.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    <p class="mudo pequeno" style="margin-top:8px">Conta como aula dada aquela em que alguém teve presença registrada. Abaixo de 75% aparece em vermelho.</p>
+  </section>
+
+  <section id="alunos" class="aba">
+    <div class="colunas">
+      <div class="tabela-rolagem">
+        <table>
+          <tr><th>Aluno</th><th>Rosto</th><th></th></tr>
+          {% for f in freq %}
+            {% set a = lista_alunos[f.id] %}
+            <tr>
+              <td>{{ f.nome }}<div class="mudo pequeno">{{ f.matricula }}{% if not a.senha_hash %}, ainda não fez o primeiro acesso{% endif %}</div></td>
+              <td><span class="etiqueta {{ a.rosto }}">{{ {'sem': 'Não cadastrado', 'pendente': 'Para conferir', 'aprovado': 'Aprovado', 'recusado': 'Recusado'}[a.rosto] }}</span></td>
+              <td class="acoes-celula">
+                <form class="linha" method="post" action="{{ url_for('disciplina_aluno_remover', disciplina_id=d.id, aluno_id=f.id) }}"
+                      onsubmit="return confirm('Tirar {{ f.nome }} da disciplina?')">
+                  <button class="botao perigo">Tirar da disciplina</button></form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="vazio">Nenhum aluno matriculado.</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      <form method="post" action="{{ url_for('disciplina_alunos', disciplina_id=d.id) }}" class="folha">
+        <h2>Matricular alunos</h2>
+        <label class="campo"><span>Um aluno por linha</span>
+          <textarea name="lista" placeholder="2023001&#10;2023002; Maria Souza"></textarea>
+          <small>Só a matrícula, se o aluno já tem conta. Com "; nome", a conta é criada e o aluno define a senha em "Primeiro acesso".</small></label>
+        <div class="acoes"><button class="botao">Matricular</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="horarios" class="aba">
+    <div class="colunas">
+      <div class="tabela-rolagem">
+        <table>
+          <tr><th>Dia</th><th>Horário</th><th>Sala</th><th></th></tr>
+          {% for h in horarios %}
+            <tr>
+              <td>{{ DIAS[h.dia_semana] }}</td>
+              <td class="num">{{ h.inicio }}–{{ h.fim }}</td>
+              <td>{{ h.sala }}</td>
+              <td class="acoes-celula">
+                <form class="linha" method="post" action="{{ url_for('disciplina_horario_remover', disciplina_id=d.id, horario_id=h.id) }}"
+                      onsubmit="return confirm('Remover este horário? As presenças registradas nele também são apagadas.')">
+                  <button class="botao perigo">Remover</button></form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="vazio">Sem horários. Sem eles o totem não sabe quando há aula.</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      <form method="post" action="{{ url_for('disciplina_horario', disciplina_id=d.id) }}" class="folha">
+        <h2>Novo horário</h2>
+        <label class="campo"><span>Dia da semana</span>
+          <select name="dia">{% for dia in DIAS %}<option value="{{ loop.index0 }}">{{ dia }}</option>{% endfor %}</select></label>
+        <div class="grade-campos">
+          <label class="campo"><span>Início</span><input type="time" name="inicio" required></label>
+          <label class="campo"><span>Fim</span><input type="time" name="fim" required></label>
+        </div>
+        <label class="campo"><span>Sala</span>
+          <select name="sala" required>{% for s in salas %}<option value="{{ s.id }}">{{ s.nome }}</option>{% endfor %}</select></label>
+        <small class="mudo pequeno" style="display:block;margin-top:8px">O totem aceita presença desde 15 minutos antes do início. Depois de 15 minutos de aula, marca como atraso.</small>
+        <div class="acoes"><button class="botao">Adicionar horário</button></div>
+      </form>
+    </div>
+
+    <form method="post" action="{{ url_for('disciplina_excluir', disciplina_id=d.id) }}" style="margin-top:40px"
+          onsubmit="return confirm('Excluir a disciplina {{ d.nome }} com todos os horários e presenças?')">
+      <button class="botao perigo">Excluir disciplina</button>
+    </form>
+  </section>
+
+  <script>
+    // abas: mostra só a seção do endereço (#chamada, #alunos...)
+    const abas = document.querySelectorAll(".abas a");
+    function mostrarAba() {
+      const id = (location.hash || "#chamada").slice(1);
+      document.querySelectorAll(".aba").forEach(s => s.hidden = s.id !== id);
+      abas.forEach(a => a.setAttribute("aria-current", a.hash === "#" + id));
+    }
+    addEventListener("hashchange", mostrarAba);
+    mostrarAba();
+
+    {% if aula %}
+    const URL_LISTA = "{{ url_for('disciplina_chamada', disciplina_id=d.id, horario=aula.id, data=data) }}";
+    const URL_MARCAR = "{{ url_for('disciplina_marcar', disciplina_id=d.id) }}";
+    const LETRA = { presente: "P", atrasado: "A", falta: "F" };
+    const ROTULO = { P: "Presente", A: "Atrasado", F: "Falta" };
+    const esc = t => String(t ?? "").replace(/[&<>"']/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function desenhar(lista) {
+      const n = { P: 0, A: 0, F: 0 };
+      document.getElementById("lista").innerHTML = lista.length ? lista.map(a => {
+        const atual = LETRA[a.situacao];
+        n[atual]++;
+        const entrada = a.hora
+          ? `<span class="num">${a.hora}</span><div class="origem">${a.origem === "manual" ? "pelo professor" : "pelo totem"}</div>`
+          : (a.rosto === "aprovado" ? "" : '<span class="origem">sem rosto aprovado</span>');
+        const botoes = ["P", "A", "F"].map(l =>
+          `<button class="marca ${l === atual ? l : ""}" aria-pressed="${l === atual}"
+                   aria-label="${ROTULO[l]}: ${esc(a.nome)}" data-aluno="${a.id}" data-letra="${l}">${l}</button>`).join("");
+        return `<tr><td><div class="nome">${esc(a.nome)}</div><div class="origem">${esc(a.matricula)}</div></td>
+                <td>${entrada}</td><td><div class="trio">${botoes}</div></td></tr>`;
+      }).join("") : '<tr><td colspan="3" class="vazio">Nenhum aluno matriculado. Matricule em <a href="#alunos">Alunos</a>.</td></tr>';
+      for (const l of ["P", "A", "F"]) document.getElementById("n-" + l).textContent = n[l];
+    }
+
+    async function carregar() {
+      try { desenhar(await (await fetch(URL_LISTA)).json()); } catch (e) { /* tenta no próximo ciclo */ }
+    }
+
+    document.getElementById("lista").addEventListener("click", async ev => {
+      const b = ev.target.closest("button[data-letra]");
+      if (!b || b.getAttribute("aria-pressed") === "true") return;
+      const situacao = { P: "presente", A: "atrasado", F: "falta" }[b.dataset.letra];
+      await fetch(URL_MARCAR, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aluno: +b.dataset.aluno, horario: {{ aula.id }}, data: "{{ data }}", situacao }) });
+      carregar();
+    });
+
+    desenhar({{ lista|tojson }});
+    {% if data == hoje %}setInterval(carregar, 3000);{% endif %}
+    {% endif %}
+  </script>
+{% endblock %}

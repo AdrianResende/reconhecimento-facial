@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titulo %}Disciplinas{% endblock %}
+{% block conteudo %}
+  <div class="cabeca">
+    <h1>{% if eu.papel == 'admin' %}Disciplinas{% else %}Minhas disciplinas{% endif %}</h1>
+    {% if pendentes %}
+      <p><a href="{{ url_for('rostos') }}">{{ pendentes }} rosto(s) aguardando sua conferência</a>.
+         Esses alunos só são reconhecidos pelo totem depois da aprovação.</p>
+    {% endif %}
+  </div>
+
+  <div class="colunas">
+    <section>
+      <div class="tabela-rolagem">
+        <table>
+          <tr><th>Disciplina</th>{% if eu.papel == 'admin' %}<th>Professor</th>{% endif %}<th>Alunos</th><th></th></tr>
+          {% for d in disciplinas %}
+            <tr>
+              <td><a href="{{ url_for('disciplina', disciplina_id=d.id) }}"><strong>{{ d.nome }}</strong></a>
+                <div class="mudo pequeno">{{ d.codigo }}</div></td>
+              {% if eu.papel == 'admin' %}<td>{{ d.professor }}</td>{% endif %}
+              <td class="num">{{ alunos[d.id] }}</td>
+              <td class="acoes-celula"><a class="botao leve" href="{{ url_for('disciplina', disciplina_id=d.id) }}">Abrir chamada</a></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="vazio">Nenhuma disciplina ainda. Crie a primeira ao lado.</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+
+      <h2 style="margin:40px 0 14px">Próximas aulas</h2>
+      <ul class="aulas">
+        {% for a in proximas %}
+          <li>
+            <span class="quando {% if a.agora %}agora{% endif %}">{% if a.hoje %}Hoje{% else %}{{ DIAS[a.dia_semana] }}{% endif %} {{ a.inicio }}</span>
+            <a href="{{ url_for('disciplina', disciplina_id=a.disciplina_id, data=a.data, horario=a.id) }}">{{ a.disciplina }}</a>
+            <span class="mudo">{{ a.sala }}</span>
+          </li>
+        {% else %}
+          <li><span class="mudo" style="grid-column:1/-1">Nenhum horário cadastrado.</span></li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section>
+      <form method="post" action="{{ url_for('disciplina_criar') }}" class="folha">
+        <h2>Nova disciplina</h2>
+        <label class="campo"><span>Código</span>
+          <input type="text" name="codigo" placeholder="Ex.: ES301" required></label>
+        <label class="campo"><span>Nome</span>
+          <input type="text" name="nome" placeholder="Ex.: Engenharia de Software" required></label>
+        {% if eu.papel == 'admin' %}
+          <label class="campo"><span>Professor</span>
+            <select name="professor_id" required>
+              {% for p in professores %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}
+            </select>
+            {% if not professores %}<small>Crie um professor em Administração primeiro.</small>{% endif %}
+          </label>
+        {% endif %}
+        <div class="acoes"><button class="botao">Criar disciplina</button></div>
+      </form>
+    </section>
+  </div>
+{% endblock %}

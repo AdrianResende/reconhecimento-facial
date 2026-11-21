@@ -4,9 +4,12 @@ labels.json
 pessoas.json
 __pycache__/
 venv/
-haarcascade_frontalface_default.xml
+face_detection_yunet_2023mar.onnx
 testes.json
 relatorio_config.json
 relatorio_tcc.docx
 relatorio_tcc_latex.zip
 presencas.json
+sistema.db
+segredo.key
+totem_dados/

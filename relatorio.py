@@ -138,12 +138,16 @@ def montar_conteudo(config, parametros, resultados, pessoas):
     par("O protótipo foi implementado em Python com a biblioteca OpenCV e "
         "possui uma interface web desenvolvida com o framework Flask, com "
         "telas de cadastro, de registro de presença e de testes. A detecção "
-        "do rosto em cada quadro do vídeo é feita com o classificador em "
-        "cascata de Haar (Haar cascade) para faces frontais, considerando "
+        "do rosto em cada quadro do vídeo é feita com o detector YuNet, uma "
+        "rede neural convolucional leve disponível no OpenCV, considerando "
         "apenas o maior rosto encontrado, ou seja, o mais próximo da câmera. "
-        "O rosto detectado é convertido para tons de cinza, redimensionado "
-        "para 200 × 200 pixels e tem o histograma equalizado, para reduzir a "
-        "influência da iluminação. O reconhecimento é feito com o algoritmo "
+        "Além da posição do rosto, o YuNet fornece cinco pontos de "
+        "referência (centro dos olhos, ponta do nariz e cantos da boca). "
+        "Com os olhos, o rosto é alinhado, isto é, girado até que a linha "
+        "entre os olhos fique na horizontal, o que reduz o efeito da cabeça "
+        "inclinada. Em seguida é convertido para tons de cinza, "
+        "redimensionado para 200 × 200 pixels e tem o histograma equalizado, "
+        "para reduzir a influência da iluminação. O reconhecimento é feito com o algoritmo "
         "LBPH (Local Binary Patterns Histograms), que retorna a pessoa "
         "cadastrada mais parecida e um valor de distância (chamado de "
         "confiança no OpenCV): quanto menor esse valor, mais parecido é o "
@@ -159,11 +163,12 @@ def montar_conteudo(config, parametros, resultados, pessoas):
     b.append(("tabela", "parametros", "Parâmetros do protótipo",
               ["Parâmetro", "Valor"], [
                   ["Detector de rosto",
-                   "Haar cascade (haarcascade_frontalface_default)"],
+                   "YuNet (OpenCV), com 5 pontos de referência"],
                   ["Tamanho mínimo do rosto detectado", "80 × 80 pixels"],
                   ["Algoritmo de reconhecimento", "LBPH (OpenCV)"],
                   ["Pré-processamento",
-                   "Tons de cinza, 200 × 200 px, equalização de histograma"],
+                   "Alinhamento pelos olhos, tons de cinza, 200 × 200 px, "
+                   "equalização de histograma"],
                   ["Amostras por pessoa no cadastro", parametros["amostras"]],
                   ["Limiar de distância", num(parametros["limiar"], 1)],
                   ["Quadros seguidos para decidir", parametros["frames"]],
@@ -191,7 +196,14 @@ def montar_conteudo(config, parametros, resultados, pessoas):
                   "identificados pelos códigos P1 a "
                   f"P{len(cadastrados)}. ")
     texto += (f"Cada participante foi cadastrado com {parametros['amostras']} "
-              f"imagens do rosto capturadas pela própria câmera do protótipo.")
+              f"imagens do rosto capturadas pela própria câmera do protótipo, "
+              f"em um cadastro guiado: a tela pede que a pessoa olhe de "
+              f"frente e, em seguida, mova a cabeça em círculo duas vezes, de "
+              f"forma semelhante ao cadastro do Face ID. O círculo é dividido "
+              f"em direções, e uma foto de cada direção só é tirada quando a "
+              f"pose estimada pelos pontos de referência aponta para ela. "
+              f"Assim o modelo conhece o rosto virado para os lados, para "
+              f"cima, para baixo e nas diagonais.")
     if any(r["participante"] == VISITANTE for r in resultados):
         texto += (" No caso de teste de pessoa não cadastrada, foi utilizada "
                   "uma pessoa que não fazia parte do cadastro.")
@@ -339,8 +351,8 @@ def montar_conteudo(config, parametros, resultados, pessoas):
                 f"tentativas o rosto não chegou a ser detectado de forma "
                 f"contínua, o que é esperado em rostos muito distantes "
                 f"(menores que o tamanho mínimo de 80 × 80 pixels do detector) "
-                f"ou muito girados, já que o classificador de Haar utilizado "
-                f"foi treinado para faces frontais.")
+                f"ou muito girados, em que o detector deixa de encontrar o "
+                f"rosto com a confiança mínima exigida.")
         erros_id = sum(por_caso[c["id"]]["FP"] for c in genuinos)
         if erros_id:
             par(f"Em {erros_id} tentativa(s) genuína(s) a presença foi "
@@ -681,8 +693,8 @@ def gerar_latex(config, parametros, resultados, pessoas, caminho=LATEX_PATH):
 
 if __name__ == "__main__":
     import sys
-    from app import (carregar_pessoas, carregar_relatorio_config,
-                     parametros_do_prototipo)
+    from camera_web import (carregar_pessoas, carregar_relatorio_config,
+                            parametros_do_prototipo)
 
     gerar = gerar_latex if "latex" in sys.argv[1:] else gerar_docx
     arquivo = gerar(carregar_relatorio_config(), parametros_do_prototipo(),

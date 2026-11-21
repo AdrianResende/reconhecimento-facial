@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar{% endblock %}
+{% block pagina %}
+<div class="entrada">
+  <div class="quadro">
+    <span class="sistema">Chamada</span>
+    <div>
+      <h1>A presença é registrada quando você entra na sala.</h1>
+      <p>O totem na porta reconhece seu rosto. Luz verde: presença registrada.
+         Luz vermelha: procure o professor.</p>
+    </div>
+    <p class="pequeno">UNIPAC</p>
+  </div>
+  <div class="lado">
+    <form method="post">
+      <h2>Entrar</h2>
+      <p class="mudo">Use sua matrícula e senha.</p>
+      {% for msg in get_flashed_messages() %}<div class="aviso" role="status">{{ msg }}</div>{% endfor %}
+      {% if erro %}<div class="erro" role="alert" style="margin-top:16px">{{ erro }}</div>{% endif %}
+      <label class="campo"><span>Matrícula</span>
+        <input type="text" name="matricula" autocomplete="username" required autofocus></label>
+      <label class="campo"><span>Senha</span>
+        <input type="password" name="senha" autocomplete="current-password" required></label>
+      <div class="acoes"><button class="botao">Entrar</button></div>
+      <p style="margin-top:28px">Primeira vez aqui?
+        <a href="{{ url_for('primeiro_acesso') }}">Crie sua senha</a>.</p>
+    </form>
+  </div>
+</div>
+{% endblock %}

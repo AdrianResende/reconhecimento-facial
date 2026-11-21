@@ -17,7 +17,7 @@ Classificação de cada tentativa:
 import os
 import json
 
-from cadastrar import BASE_DIR
+from modelo import BASE_DIR
 
 RESULTADOS_PATH = os.path.join(BASE_DIR, "testes.json")
 

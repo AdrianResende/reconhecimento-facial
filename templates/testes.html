@@ -2,111 +2,108 @@
 {% block titulo %}Testes{% endblock %}
 {% block conteudo %}
   <style>
-    .controle label { display: block; font-weight: 600; font-size: .9rem; margin: 10px 0 4px; }
-    .controle select { width: 100%; padding: 9px; border: 1px solid #ccd2dd; border-radius: 8px; font-size: .95rem; }
-    .procedimento { background: #f7f8fb; border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: .9rem; }
-    .acoes { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
-    .resultado { margin-top: 14px; padding: 12px; border-radius: 8px; background: #f7f8fb; font-size: .92rem; min-height: 46px; }
-    .matriz td, .matriz th { padding: 6px 8px; text-align: center; font-size: .85rem; }
+    .procedimento { background: #f5f7f4; border-radius: var(--raio); padding: 12px 14px; margin-top: 14px; font-size: .92rem; }
+    .resultado { margin-top: 16px; padding: 12px 14px; border-radius: var(--raio); background: #f5f7f4; font-size: .92rem; min-height: 48px; }
+    .matriz td, .matriz th { padding: 7px 9px; text-align: center; font-size: .86rem; }
     .matriz td:first-child, .matriz th:first-child { text-align: left; }
-    .matriz .ok { background: #e3f7e8; color: #17803d; font-weight: 700; }
-    .matriz .parcial { background: #fff6dc; color: #8a6400; font-weight: 700; }
-    .matriz .na { color: #c3c7d0; }
-    .metricas { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0; }
-    .metricas .card { min-width: 140px; padding: 14px 16px; }
-    .metricas .num { font-size: 1.6rem; }
-    #tabela-resultados td, #tabela-resultados th, #tabela-casos td, #tabela-casos th { padding: 7px 10px; font-size: .85rem; }
-    .secao { margin-top: 26px; }
-    .secao h2 { margin-bottom: 12px; font-size: 1.2rem; }
-    .form-relatorio { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
-    .form-relatorio label { font-weight: 600; font-size: .88rem; display: block; margin-bottom: 4px; }
-    .form-relatorio input[type=text] { width: 100%; padding: 8px; border: 1px solid #ccd2dd; border-radius: 8px; }
-    @media (max-width: 700px) { .form-relatorio { grid-template-columns: 1fr; } }
+    .matriz .ok { background: #e2f2e8; color: var(--presente); font-weight: 700; }
+    .matriz .parcial { background: #fbf0d5; color: var(--atraso); font-weight: 700; }
+    .matriz .na { color: #b8c2bc; }
+    .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px;
+                background: var(--linha); border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; margin-top: 44px; }
+    .metricas div { background: var(--papel); padding: 14px 16px; }
+    .metricas b { display: block; font: 800 1.6rem var(--titulo); font-variant-numeric: tabular-nums; }
+    .metricas span { color: var(--tinta-2); font-size: .88rem; }
+    #tabela-resultados td, #tabela-resultados th, #tabela-casos td, #tabela-casos th { padding: 8px 10px; font-size: .86rem; }
   </style>
 
-  <h2 style="margin-bottom:16px">Testes do registro de presença</h2>
-  <div class="grade">
-    <div class="video-wrap"><img src="{{ url_for('video_reconhecimento', modo='testes') }}" alt="câmera"></div>
+  <div class="cabeca">
+    <h1>Testes do registro de presença</h1>
+    <p>Para o capítulo de resultados do TCC. As tentativas usam a câmera do servidor
+       e não entram na chamada das disciplinas.</p>
+  </div>
+  {% if not tem_modelo %}<div class="erro">Nenhum rosto aprovado ainda. Cadastre e aprove os participantes antes de testar.</div>{% endif %}
+
+  <div class="colunas">
+    <div class="camera"><img src="{{ url_for('camera.video_testes') }}" alt="Câmera"></div>
     <div>
-      <div class="painel controle">
-        <h3>Tentativa</h3>
-        <label for="caso">Caso de teste</label>
-        <select id="caso">
-          {% for c in casos %}<option value="{{ c.id }}">{{ c.id }} · {{ c.grupo }} · {{ c.titulo }}</option>{% endfor %}
-        </select>
-        <label for="participante">Participante (quem está na frente da câmera)</label>
-        <select id="participante"></select>
+      <div class="folha">
+        <h2>Tentativa</h2>
+        <label class="campo"><span>Caso de teste</span>
+          <select id="caso">
+            {% for c in casos %}<option value="{{ c.id }}">{{ c.id }}: {{ c.titulo }} ({{ c.grupo }})</option>{% endfor %}
+          </select></label>
+        <label class="campo"><span>Participante (quem está na frente da câmera)</span>
+          <select id="participante"></select></label>
         <div class="procedimento">
           <div id="procedimento"></div>
           <div style="margin-top:6px">Resultado esperado: <strong id="esperado"></strong></div>
         </div>
         <div class="acoes">
-          <button class="btn primario" id="btn-iniciar">▶ Iniciar tentativa <span id="num-tentativa"></span></button>
-          <button class="btn neutro" id="btn-cancelar" disabled>Cancelar</button>
-          <span class="muted">atalho: barra de espaço</span>
+          <button class="botao" id="btn-iniciar">Iniciar tentativa <span id="num-tentativa"></span></button>
+          <button class="botao secundario" id="btn-cancelar" disabled>Cancelar</button>
+          <span class="mudo pequeno">Atalho: barra de espaço</span>
         </div>
-        <div class="resultado" id="resultado">
+        <div class="resultado" id="resultado" aria-live="polite">
           Posicione o participante e clique em <strong>Iniciar tentativa</strong>.
-          O sistema espera até {{ timeout }}s por uma decisão. As tentativas
-          não entram na lista de presença.
+          O sistema espera até {{ timeout }} s por uma decisão.
         </div>
       </div>
-      <div style="margin-top:16px">{% include "_porta.html" %}</div>
+      <div style="margin-top:18px">{% include "_luz.html" %}</div>
     </div>
-  </div>
-
-  <div class="secao">
-    <h2>Progresso ({{ tentativas_por_caso }} tentativas por participante em cada caso)</h2>
-    <div class="painel tabela-rolagem"><table class="matriz" id="matriz"></table></div>
   </div>
 
   <div class="metricas" id="metricas"></div>
 
-  <div class="secao">
+  <section>
+    <h2>Progresso: {{ tentativas_por_caso }} tentativas por participante em cada caso</h2>
+    <div class="tabela-rolagem"><table class="matriz" id="matriz"></table></div>
+  </section>
+
+  <section>
     <h2>Resultados por caso</h2>
     <div class="tabela-rolagem"><table id="tabela-casos"></table></div>
-  </div>
+  </section>
 
-  <div class="secao">
-    <div class="topo-acoes">
-      <h2 style="margin:0">Tentativas registradas</h2>
-      <div>
-        <a class="btn neutro" href="{{ url_for('testes_csv') }}">⬇ Exportar CSV</a>
-        <button class="btn perigo" id="btn-limpar">Apagar todos</button>
+  <section>
+    <div class="cabeca-linha" style="margin-bottom:14px">
+      <h2>Tentativas registradas</h2>
+      <div class="acoes" style="margin:0">
+        <a class="botao secundario" href="{{ url_for('camera.testes_csv') }}">Baixar CSV</a>
+        <button class="botao perigo" id="btn-limpar">Apagar todas</button>
       </div>
     </div>
     <div class="tabela-rolagem"><table id="tabela-resultados"></table></div>
-  </div>
+  </section>
 
-  <div class="secao">
+  <section>
     <h2>Relatório para o TCC</h2>
-    <form class="painel" method="post" action="{{ url_for('testes_relatorio') }}">
-      <div class="form-relatorio">
-        <div><label for="titulo">Título do TCC</label>
-          <input type="text" id="titulo" name="titulo" value="{{ config.titulo or '' }}"></div>
-        <div><label for="autor">Autor</label>
-          <input type="text" id="autor" name="autor" value="{{ config.autor or '' }}"></div>
-        <div><label for="curso">Curso</label>
-          <input type="text" id="curso" name="curso" value="{{ config.curso or '' }}"></div>
-        <div><label for="instituicao">Instituição</label>
-          <input type="text" id="instituicao" name="instituicao" value="{{ config.instituicao or '' }}"></div>
-        <div><label for="cidade">Cidade</label>
-          <input type="text" id="cidade" name="cidade" value="{{ config.cidade or '' }}"></div>
-        <div><label for="camera">Câmera usada</label>
-          <input type="text" id="camera" name="camera"
-                 value="{{ config.camera or 'iPhone transmitindo pelo app DroidCam (Wi-Fi)' }}"></div>
+    <form class="folha" method="post" action="{{ url_for('camera.testes_relatorio') }}">
+      <div class="grade-campos" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+        <label class="campo"><span>Título do TCC</span>
+          <input type="text" name="titulo" value="{{ config.titulo or '' }}"></label>
+        <label class="campo"><span>Autor</span>
+          <input type="text" name="autor" value="{{ config.autor or '' }}"></label>
+        <label class="campo"><span>Curso</span>
+          <input type="text" name="curso" value="{{ config.curso or '' }}"></label>
+        <label class="campo"><span>Instituição</span>
+          <input type="text" name="instituicao" value="{{ config.instituicao or '' }}"></label>
+        <label class="campo"><span>Cidade</span>
+          <input type="text" name="cidade" value="{{ config.cidade or '' }}"></label>
+        <label class="campo"><span>Câmera usada</span>
+          <input type="text" name="camera" value="{{ config.camera or 'iPhone transmitindo pelo app DroidCam (Wi-Fi)' }}"></label>
       </div>
-      <label style="display:block;margin-top:12px">
-        <input type="checkbox" name="anonimizar" {% if config.anonimizar is not defined or config.anonimizar %}checked{% endif %}>
-        Anonimizar participantes no relatório (P1, P2, ...), como costuma ser exigido em trabalhos acadêmicos
+      <label style="display:flex;gap:10px;margin-top:16px;align-items:start">
+        <input type="checkbox" name="anonimizar" style="margin-top:5px" {% if config.anonimizar is not defined or config.anonimizar %}checked{% endif %}>
+        <span>Identificar os participantes como P1, P2... no relatório, como costuma ser exigido em trabalhos acadêmicos</span>
       </label>
       <div class="acoes">
-        <button class="btn sucesso" name="formato" value="docx">📄 Relatório .docx (ABNT)</button>
-        <button class="btn primario" name="formato" value="latex">📐 Seção LaTeX para o artigo SBC (.zip)</button>
-        <span class="muted">Usam todas as tentativas registradas até agora.</span>
+        <button class="botao" name="formato" value="docx">Gerar relatório .docx (ABNT)</button>
+        <button class="botao secundario" name="formato" value="latex">Gerar seção LaTeX do artigo SBC (.zip)</button>
       </div>
+      <p class="mudo pequeno" style="margin-top:8px">Usa todas as tentativas registradas até agora.</p>
     </form>
-  </div>
+  </section>
 
   <script>
     const CASOS = {{ casos|tojson }};
@@ -128,20 +125,20 @@
       const m = dados ? dados.matriz[selCaso.value] : {};
       const anterior = manter ? selPart.value : null;
       selPart.innerHTML = Object.entries(m).map(([p, n]) =>
-        `<option value="${esc(p)}">${esc(p)} (${n}/${POR_CASO})</option>`).join("");
+        `<option value="${esc(p)}">${esc(p)}, ${n} de ${POR_CASO}</option>`).join("");
       if (anterior && anterior in m) selPart.value = anterior;
       const c = caso(selCaso.value);
       document.getElementById("procedimento").textContent = c.procedimento;
       document.getElementById("esperado").textContent =
-        c.esperado === "liberado" ? "presença REGISTRADA para o próprio participante"
-                                  : "presença NÃO registrada";
+        c.esperado === "liberado" ? "luz verde, presença do próprio participante"
+                                  : "luz vermelha, sem presença";
       atualizarNumero();
     }
 
     function atualizarNumero() {
       const n = dados ? (dados.matriz[selCaso.value][selPart.value] || 0) : 0;
       document.getElementById("num-tentativa").textContent =
-        n >= POR_CASO ? "(extra)" : `(${n + 1}/${POR_CASO})`;
+        n >= POR_CASO ? "(extra)" : `(${n + 1} de ${POR_CASO})`;
     }
 
     // depois de completar as tentativas de um participante, pula para o próximo pendente
@@ -167,11 +164,12 @@
       for (const p of pessoas) {
         h += `<tr><td>${esc(p)}</td>` + CASOS.map(c => {
           const n = dados.matriz[c.id][p];
-          if (n === undefined) return '<td class="na">·</td>';
+          if (n === undefined) return '<td class="na">–</td>';
           return `<td class="${n >= POR_CASO ? "ok" : n ? "parcial" : ""}">${n}/${POR_CASO}</td>`;
         }).join("") + "</tr>";
       }
-      document.getElementById("matriz").innerHTML = h;
+      document.getElementById("matriz").innerHTML = pessoas.length ? h
+        : '<tr><td class="vazio">Nenhum participante com rosto aprovado.</td></tr>';
     }
 
     function desenharMetricas() {
@@ -182,10 +180,10 @@
         [pct(g.far), "Falsa aceitação (FAR)"], [fmt(g.tempo_medio) + (g.tempo_medio ? " s" : ""), "Tempo médio"],
       ];
       document.getElementById("metricas").innerHTML = cards.map(([n, r]) =>
-        `<div class="card"><div class="num">${n}</div><div class="rotulo">${r}</div></div>`).join("");
+        `<div><b>${n}</b><span>${r}</span></div>`).join("");
 
       let h = "<tr><th>Caso</th><th>Descrição</th><th>Tentativas</th><th>VP</th><th>FN</th><th>FP</th><th>VN</th>" +
-              "<th>Acurácia</th><th>FRR</th><th>FAR</th><th>Tempo médio</th><th>Conf. média</th></tr>";
+              "<th>Acurácia</th><th>FRR</th><th>FAR</th><th>Tempo médio</th><th>Dist. média</th></tr>";
       for (const c of CASOS) {
         const m = dados.por_caso[c.id];
         if (!m) continue;
@@ -197,13 +195,13 @@
         Object.keys(dados.por_caso).length ? h : '<tr><td class="vazio">Nenhuma tentativa ainda.</td></tr>';
 
       h = "<tr><th>Hora</th><th>Caso</th><th>Participante</th><th>Nº</th><th>Decisão</th>" +
-          "<th>Reconhecido como</th><th>Resultado</th><th>Tempo (s)</th><th>Conf. média</th><th></th></tr>";
+          "<th>Reconhecido como</th><th>Resultado</th><th>Tempo (s)</th><th>Dist. média</th><th></th></tr>";
       for (const r of dados.resultados) {
         h += `<tr><td>${r.data.slice(11)}</td><td>${r.caso}</td><td>${esc(r.participante)}</td><td>${r.tentativa}</td>` +
              `<td>${NOMES_DECISAO[r.decisao]}</td><td>${esc(fmt(r.nome_reconhecido))}</td>` +
-             `<td><span class="tag ${r.classificacao}">${r.classificacao}</span></td><td>${r.tempo}</td>` +
+             `<td><span class="etiqueta ${r.classificacao}">${r.classificacao}</span></td><td>${r.tempo}</td>` +
              `<td>${fmt(r.confianca_media)}</td>` +
-             `<td><button class="btn perigo" onclick="remover(${r.id})">Descartar</button></td></tr>`;
+             `<td><button class="botao perigo" onclick="remover(${r.id})">Descartar</button></td></tr>`;
       }
       document.getElementById("tabela-resultados").innerHTML =
         dados.resultados.length ? h : '<tr><td class="vazio">Nenhuma tentativa ainda.</td></tr>';
@@ -213,18 +211,18 @@
       const c = caso(r.caso);
       const acertou = r.classificacao === "VP" || r.classificacao === "VN";
       document.getElementById("resultado").innerHTML =
-        `<strong>${acertou ? "✅ Comportamento correto" : "❌ Comportamento incorreto"}</strong> ` +
-        `<span class="tag ${r.classificacao}">${r.classificacao}</span><br>` +
-        `${r.caso} · ${esc(r.participante)} · tentativa ${r.tentativa}: ` +
+        `<strong>${acertou ? "Comportamento correto" : "Comportamento incorreto"}</strong> ` +
+        `<span class="etiqueta ${r.classificacao}">${r.classificacao}</span><br>` +
+        `${r.caso}, ${esc(r.participante)}, tentativa ${r.tentativa}: ` +
         `${NOMES_DECISAO[r.decisao]}${r.nome_reconhecido ? " (" + esc(r.nome_reconhecido) + ")" : ""}` +
-        ` em ${r.tempo}s · esperado: ${NOMES_DECISAO[c.esperado].toLowerCase()}`;
+        ` em ${r.tempo} s. Esperado: ${NOMES_DECISAO[c.esperado].toLowerCase()}.`;
     }
 
     async function atualizar() {
       try {
-        dados = await (await fetch("{{ url_for('testes_dados') }}")).json();
+        dados = await (await fetch("{{ url_for('camera.testes_dados') }}")).json();
       } catch (e) { return; }
-      atualizarPorta(dados.porta);
+      atualizarLuz(dados.luz);
 
       const emAndamento = dados.tentativa !== null;
       btnIniciar.disabled = emAndamento;
@@ -233,8 +231,8 @@
       if (emAndamento) {
         const t = dados.tentativa;
         document.getElementById("resultado").innerHTML =
-          `⏳ ${t.caso} · ${esc(t.participante)} · tentativa ${t.numero}: aguardando o sistema... ` +
-          `<strong>${t.decorrido}s</strong> / {{ timeout }}s`;
+          `${t.caso}, ${esc(t.participante)}, tentativa ${t.numero}: aguardando o sistema... ` +
+          `<strong>${t.decorrido} s</strong> de {{ timeout }} s`;
       }
 
       const assinatura = dados.resultados.length + ":" + (dados.resultados[0] || {}).id;
@@ -259,28 +257,28 @@
     async function iniciar() {
       if (btnIniciar.disabled || !selPart.value) return;
       btnIniciar.disabled = true;
-      const r = await fetch("{{ url_for('testes_iniciar') }}", {
+      const r = await fetch("{{ url_for('camera.testes_iniciar') }}", {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({caso: selCaso.value, participante: selPart.value}),
       });
-      if (!r.ok) alert((await r.json()).erro);
+      if (!r.ok) document.getElementById("resultado").textContent = (await r.json()).erro;
       atualizar();
     }
 
     async function remover(id) {
-      if (!confirm("Descartar esta tentativa? (ela poderá ser refeita)")) return;
+      if (!confirm("Descartar esta tentativa? Ela poderá ser refeita.")) return;
       await fetch(`/testes/remover/${id}`, {method: "POST"});
       atualizar();
     }
 
     btnIniciar.onclick = iniciar;
     btnCancelar.onclick = async () => {
-      await fetch("{{ url_for('testes_cancelar') }}", {method: "POST"});
+      await fetch("{{ url_for('camera.testes_cancelar') }}", {method: "POST"});
       atualizar();
     };
     document.getElementById("btn-limpar").onclick = async () => {
-      if (!confirm("Apagar TODAS as tentativas registradas? Isso não pode ser desfeito.")) return;
-      await fetch("{{ url_for('testes_limpar') }}", {method: "POST"});
+      if (!confirm("Apagar todas as tentativas registradas? Isso não pode ser desfeito.")) return;
+      await fetch("{{ url_for('camera.testes_limpar') }}", {method: "POST"});
       atualizar();
     };
     selCaso.onchange = () => montarParticipantes(false);

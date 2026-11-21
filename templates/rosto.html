@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block titulo %}Meu rosto{% endblock %}
+{% block conteudo %}
+  <div class="cabeca">
+    <h1>Meu rosto</h1>
+    {% if eu.rosto == 'aprovado' %}
+      <p>Seu rosto está aprovado e o totem já reconhece você. Cadastre de novo
+         se mudou bastante a aparência (barba, cabelo, óculos).</p>
+    {% elif eu.rosto == 'pendente' %}
+      <p>Fotos enviadas. Um professor precisa conferir antes de o totem
+         passar a reconhecer você.</p>
+    {% elif eu.rosto == 'recusado' %}
+      <p>As fotos anteriores foram recusadas. Cadastre de novo em um lugar
+         bem iluminado, sem boné nem óculos escuros.</p>
+    {% else %}
+      <p>A câmera vai pedir alguns movimentos com a cabeça, como no
+         desbloqueio facial do celular. Leva menos de um minuto.</p>
+    {% endif %}
+  </div>
+
+  {% if eu.rosto in ('aprovado', 'pendente') %}
+    <div class="fotos" style="margin-bottom:20px">
+      {% for n in amostras_rosto(eu.id, 5) %}<img src="{{ url_for('rosto_foto', usuario_id=eu.id, n=n) }}" alt="Foto {{ loop.index }} do seu cadastro">{% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="colunas">
+    <div>
+      <div class="camera" id="caixa-camera" hidden>
+        <video id="video" class="espelho" playsinline muted></video>
+        <canvas id="sobreposicao" class="espelho"></canvas>
+      </div>
+
+      <form id="consentimento" class="folha">
+        <h2>{% if eu.rosto == 'sem' %}Antes de começar{% else %}Cadastrar de novo{% endif %}</h2>
+        <p style="margin-top:8px">As fotos do seu rosto são usadas só para registrar
+           sua presença nas aulas. Ficam no servidor da instituição e nos totens das
+           salas onde você tem aula. Você pode apagá-las a qualquer momento nesta página.</p>
+        <label style="display:flex;gap:10px;margin-top:14px;align-items:start">
+          <input type="checkbox" id="concordo" required style="margin-top:5px">
+          <span>Autorizo o uso da imagem do meu rosto para o registro de presença.</span>
+        </label>
+        <div class="erro" id="erro-camera" role="alert" hidden style="margin:16px 0 0"></div>
+        <div class="acoes"><button class="botao">Abrir a câmera</button></div>
+      </form>
+    </div>
+
+    <div id="guia" hidden>
+      <div class="instrucao" id="instrucao" aria-live="polite">Procurando seu rosto...</div>
+      <p class="mudo" id="detalhe">Mantenha o rosto dentro do círculo. Os tracinhos ficam verdes conforme você gira a cabeça.</p>
+      <div class="progresso"><i id="barra"></i></div>
+      <ol class="passos" id="passos">
+        {% for e in etapas %}<li>{{ e.instrucao }}</li>{% endfor %}
+      </ol>
+      <div class="acoes">
+        <button class="botao secundario" id="pular" disabled>Pular esta volta</button>
+        <a class="botao leve" href="{{ url_for('rosto') }}">Cancelar</a>
+      </div>
+    </div>
+  </div>
+
+  {% if eu.rosto != 'sem' %}
+    <section>
+      <h2>Apagar meu rosto</h2>
+      <p>Remove as fotos do servidor e dos totens. A partir daí sua presença
+         precisa ser lançada pelo professor.</p>
+      <form method="post" action="{{ url_for('rosto_apagar') }}" class="acoes"
+            onsubmit="return confirm('Apagar as fotos do seu rosto?')">
+        <button class="botao perigo">Apagar meu rosto</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <script>
+    const video = document.getElementById("video");
+    const sobre = document.getElementById("sobreposicao");
+    const captura = document.createElement("canvas");
+    const itens = document.querySelectorAll("#passos li");
+    const erro = document.getElementById("erro-camera");
+    let fluxo = null, ativo = false;
+
+    function mostrarErro(texto) { erro.textContent = texto; erro.hidden = false; }
+
+    document.getElementById("consentimento").onsubmit = async (ev) => {
+      ev.preventDefault();
+      erro.hidden = true;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        mostrarErro("O navegador bloqueou a câmera porque a página não está em HTTPS. " +
+                    "No celular, abra o sistema pelo endereço https:// (servidor iniciado com --https).");
+        return;
+      }
+      try {
+        fluxo = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      } catch (e) {
+        mostrarErro("Não foi possível abrir a câmera. Permita o acesso à câmera no navegador e tente de novo.");
+        return;
+      }
+      video.srcObject = fluxo;
+      await video.play();
+      const r = await fetch("{{ url_for('rosto_iniciar') }}", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consentimento: true }) });
+      if (!r.ok) { mostrarErro((await r.json()).erro); return; }
+      document.getElementById("consentimento").hidden = true;
+      document.getElementById("caixa-camera").hidden = false;
+      document.getElementById("guia").hidden = false;
+      ativo = true;
+      laco();
+    };
+
+    document.getElementById("pular").onclick = () =>
+      fetch("{{ url_for('rosto_pular') }}", { method: "POST" });
+
+    // Anel em volta do rosto, como no Face ID. Na etapa de frente é um
+    // círculo simples; nas voltas, cada tracinho é uma direção do círculo e
+    // fica verde quando a foto daquela direção já foi tirada. O canvas é
+    // espelhado junto com o vídeo, então os ângulos do servidor (em
+    // coordenadas da imagem) já aparecem do lado certo.
+    function desenhar(s) {
+      sobre.width = video.videoWidth; sobre.height = video.videoHeight;
+      const c = sobre.getContext("2d");
+      c.clearRect(0, 0, sobre.width, sobre.height);
+      if (!s.rosto) return;
+      const [x, y, w, h] = s.rosto;
+      const cx = (x + w / 2) * sobre.width, cy = (y + h / 2) * sobre.height;
+      const r = 0.72 * Math.max(w * sobre.width, h * sobre.height);
+      c.lineCap = "round";
+      if (!s.circulo) {
+        c.lineWidth = 5;
+        c.strokeStyle = s.salvou ? "#2fd17a" : "rgba(255,255,255,.85)";
+        c.beginPath(); c.arc(cx, cy, r, 0, 2 * Math.PI); c.stroke();
+        return;
+      }
+      const n = s.setores.length, passo = 2 * Math.PI / n;
+      const tracos = 4;  // tracinhos por setor, para o anel ficar cheio
+      for (let i = 0; i < n; i++) {
+        const feito = s.setores[i], agora = i === s.setor;
+        c.strokeStyle = feito ? "#2fd17a" : agora ? "#edc85a" : "rgba(255,255,255,.55)";
+        c.lineWidth = feito || agora ? 5 : 3;
+        const extra = feito ? 0.16 * r : agora ? 0.1 * r : 0.07 * r;
+        for (let k = 0; k < tracos; k++) {
+          const a = passo * (i + (k + 0.5) / tracos);
+          const cos = Math.cos(a), sen = Math.sin(a);
+          c.beginPath();
+          c.moveTo(cx + r * cos, cy + r * sen);
+          c.lineTo(cx + (r + extra) * cos, cy + (r + extra) * sen);
+          c.stroke();
+        }
+      }
+    }
+
+    function atualizar(s) {
+      desenhar(s);
+      document.getElementById("instrucao").textContent = s.rosto ? s.instrucao : "Procurando seu rosto...";
+      document.getElementById("detalhe").textContent = s.rosto
+        ? (s.circulo ? `${s.na_etapa} de ${s.total_etapa} direções nesta volta`
+                     : `${s.na_etapa} de ${s.total_etapa} fotos de frente`)
+        : "Centralize o rosto na câmera, com o rosto bem iluminado.";
+      document.getElementById("barra").style.width =
+        (s.total_etapa ? 100 * s.na_etapa / s.total_etapa : 100) + "%";
+      itens.forEach((li, i) => {
+        li.classList.toggle("feito", i < s.etapa);
+        li.classList.toggle("atual", i === s.etapa);
+      });
+      document.getElementById("pular").disabled = !s.pode_pular;
+    }
+
+    async function laco() {
+      while (ativo) {
+        if (!video.videoWidth) { await new Promise(r => setTimeout(r, 100)); continue; }
+        const escala = Math.min(1, 640 / video.videoWidth);
+        captura.width = Math.round(video.videoWidth * escala);
+        captura.height = Math.round(video.videoHeight * escala);
+        captura.getContext("2d").drawImage(video, 0, 0, captura.width, captura.height);
+        const foto = await new Promise(r => captura.toBlob(r, "image/jpeg", 0.85));
+        let s;
+        try {
+          const r = await fetch("{{ url_for('rosto_quadro') }}", {
+            method: "POST", headers: { "Content-Type": "image/jpeg" }, body: foto });
+          s = await r.json();
+          if (!r.ok) throw new Error(s.erro);
+        } catch (e) {
+          await new Promise(r => setTimeout(r, 500));  // rede instável: tenta de novo
+          continue;
+        }
+        atualizar(s);
+        if (s.concluido) { terminar(s); return; }
+      }
+    }
+
+    function terminar(s) {
+      ativo = false;
+      fluxo.getTracks().forEach(t => t.stop());
+      document.getElementById("caixa-camera").hidden = true;
+      document.getElementById("pular").hidden = true;
+      document.getElementById("instrucao").textContent = "Cadastro concluído";
+      document.getElementById("detalhe").textContent = s.situacao === "aprovado"
+        ? "O totem já reconhece você."
+        : "Agora um professor confere as fotos. Você será avisado nesta página.";
+      setTimeout(() => location.reload(), 2500);
+    }
+  </script>
+{% endblock %}

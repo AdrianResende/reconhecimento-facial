@@ -1,0 +1,31 @@
+{# Luz do totem: incluída no totem na tela e nos testes.
+   Atualize chamando atualizarLuz(luz) com o campo "luz" do status. #}
+<div class="totem">
+  <div class="lampada" id="lampada" role="img" aria-label="Luz apagada"></div>
+  <div class="titulo" id="luz-titulo" aria-live="polite">Aproxime-se da câmera</div>
+  <div class="detalhe" id="luz-detalhe">&nbsp;</div>
+</div>
+<script>
+  function esc(t) {
+    return String(t ?? "").replace(/[&<>"']/g, c =>
+      ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  }
+  function atualizarLuz(l) {
+    const lampada = document.getElementById("lampada");
+    lampada.className = "lampada " + l.estado;
+    lampada.setAttribute("aria-label", {verde: "Luz verde", vermelho: "Luz vermelha",
+      verificando: "Verificando"}[l.estado] || "Luz apagada");
+    const titulo = document.getElementById("luz-titulo");
+    const detalhe = document.getElementById("luz-detalhe");
+    if (l.estado === "verde" || l.estado === "vermelho") {
+      titulo.textContent = l.titulo;
+      detalhe.textContent = (l.detalhe || "") + (l.confianca != null ? `  (distância ${l.confianca})` : "");
+    } else if (l.estado === "verificando") {
+      titulo.textContent = "Verificando";
+      detalhe.textContent = `${l.progresso} de {{ frames }} quadros`;
+    } else {
+      titulo.textContent = "Aproxime-se da câmera";
+      detalhe.innerHTML = "&nbsp;";
+    }
+  }
+</script>
