@@ -29,7 +29,7 @@
             <tr>
               <td>{{ r.disciplina.nome }}<div class="mudo pequeno">{{ r.disciplina.codigo }}</div></td>
               <td class="num">{{ r.presencas }} de {{ r.aulas }}</td>
-              <td style="min-width:150px">
+              <td class="col-freq">
                 {% if r.pct is none %}<span class="mudo">Nenhuma aula ainda</span>
                 {% else %}
                   <div style="display:flex;align-items:center;gap:10px">
