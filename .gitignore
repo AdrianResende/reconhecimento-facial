@@ -13,3 +13,15 @@ presencas.json
 sistema.db
 segredo.key
 totem_dados/
+modelo_lbph.yml.enc
+biometria.key
+*.key
+*.tmp
+
+# resultados dos testes e copias locais do artigo (repositorio publico)
+testes_backup_*.json
+resultados_fpir/distancias_lfw.csv
+artigo/overleaf/
+artigo/*_previa.pdf
+artigo/*_antes*.tex
+artigo/*_19p.tex

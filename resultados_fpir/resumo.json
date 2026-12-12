@@ -1,0 +1,35 @@
+{
+  "imagens_lfw": 13233,
+  "pessoas_lfw": 5749,
+  "imagens_com_rosto": 12896,
+  "pessoas_com_rosto": 5627,
+  "imagens_sem_rosto": 337,
+  "fotos_no_modelo": 32,
+  "versao_modelo": 1796824545.0702755,
+  "limiar": 50.0,
+  "aceitas_no_limiar": 0,
+  "pessoas_aceitas": 0,
+  "fpir_pct": 0.0,
+  "fpir_ic95_wilson_pct": [
+    0.0,
+    0.03
+  ],
+  "impostoras": {
+    "min": 64.96,
+    "p1": 73.54,
+    "mediana": 91.67,
+    "max": 139.92
+  },
+  "genuinas": {
+    "n": 35,
+    "min": 36.7,
+    "mediana": 43.2,
+    "max": 53.5
+  },
+  "fnir_no_limiar_pct": 5.71,
+  "ponto_mais_proximo_de_fpir_igual_fnir": {
+    "limiar": 53.5,
+    "fpir_pct": 0.0,
+    "fnir_pct": 0.0
+  }
+}

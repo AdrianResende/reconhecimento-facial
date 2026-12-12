@@ -50,7 +50,7 @@ pip install -r requirements.txt
 
 ```bash
 python app.py                                      # webcam do notebook
-python app.py http://192.168.10.140:4747/video 90  # celular como câmera (fase 1)
+python app.py http://192.168.0.102:4747/video 90  # celular como câmera (fase 1)
 python app.py --https                              # alunos usando a câmera do celular
 ```
 
@@ -150,9 +150,10 @@ Em `modelo.py`:
   Menor = mais rigoroso.
 - `FRAMES_PARA_CONFIRMAR` (10): quadros seguidos com o mesmo resultado para
   decidir.
-- `ETAPAS`, `SETORES` e os limites de pose (`LADO_MIN`, `VERTICAL_MIN`,
-  `AMPLIACAO_VOLTA2`): cadastro guiado no estilo do Face ID (de frente e
-  depois duas voltas com a cabeça em círculo, uma foto por direção).
+- `ETAPAS`, `SETORES`, `SETORES_PARA_CONCLUIR`, `FOTOS_POR_LADO` e os
+  limites de pose (`LADO_MIN`, `VERTICAL_MIN`, `LADO_GIRO`): cadastro guiado
+  no estilo do Face ID (de frente, uma volta com a cabeça em círculo e o
+  rosto virado ~30° para cada lado).
 
 Em `banco.py`: `ANTECEDENCIA_MIN` e `TOLERANCIA_MIN` (15 min cada).
 
@@ -175,6 +176,6 @@ rosto antes do LBPH.
 ├── templates/ static/
 ├── sistema.db      # gerado: banco de dados
 ├── segredo.key     # gerado: chave das sessões (não compartilhe)
-├── dataset/<id>/   # gerado: fotos dos rostos
+├── dataset/<id>/   # gerado: fotos dos rostos, cifradas (chave em ~/.faceattend)
 └── totem_dados/    # gerado no totem: rostos da sala, modelo e fila offline
 ```

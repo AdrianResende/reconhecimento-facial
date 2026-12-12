@@ -31,13 +31,14 @@ from datetime import datetime
 
 import cv2
 
+import cripto
 from modelo import Decisor, Reconhecedor, treinar_modelo
 from rosto import carregar_detector, detectar_rosto
 from video import Camera, adicionar_argumentos_video
 
 PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "totem_dados")
 DATASET = os.path.join(PASTA, "rostos")
-MODELO = os.path.join(PASTA, "modelo_lbph.yml")
+MODELO = os.path.join(PASTA, "modelo_lbph.yml.enc")
 LABELS = os.path.join(PASTA, "labels.json")
 VERSOES = os.path.join(PASTA, "versoes.json")   # versão de cada rosto baixado
 FILA = os.path.join(PASTA, "fila.json")         # presenças ainda não enviadas
@@ -148,8 +149,13 @@ class Totem:
             dados = self.servidor.baixar(f"/api/totem/rosto/{pid}.zip")
             pasta = os.path.join(DATASET, pid)
             shutil.rmtree(pasta, ignore_errors=True)
+            os.makedirs(pasta)
             with zipfile.ZipFile(io.BytesIO(dados)) as z:
-                z.extractall(pasta)
+                # cifradas no disco com a chave deste totem (cripto.py)
+                for nome in z.namelist():
+                    cripto.gravar(os.path.join(
+                        pasta, os.path.basename(nome) + cripto.EXTENSAO),
+                        z.read(nome))
             versoes[pid] = {"versao": p["versao"], "nome": p["nome"]}
             mudou = True
 

@@ -12,7 +12,7 @@ Sistema de chamada por reconhecimento facial: servidor web.
 
 Uso:
     python app.py                                  # webcam do notebook
-    python app.py http://192.168.10.140:4747/video 90   # celular (fase 1)
+    python app.py http://192.168.0.102:4747/video 90   # celular (fase 1)
     python app.py --https                          # para o aluno usar a
                                                    # câmera do celular
 
@@ -38,7 +38,8 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
 import banco
 import camera_web
 from modelo import (BASE_DIR, DATASET_DIR, ETAPAS, NUM_AMOSTRAS,
-                    GuiaCadastro, salvar_fotos, treinar_modelo)
+                    GuiaCadastro, caminho_foto, ler_foto, salvar_fotos,
+                    treinar_modelo)
 from rosto import carregar_detector, detectar_rosto, recortar_alinhado
 from video import adicionar_argumentos_video
 
@@ -352,7 +353,7 @@ def amostras_rosto(usuario_id, quantas):
     """Números de algumas fotos do cadastro, espalhadas entre a de frente e
     as das voltas (que cobrem lados, cima/baixo e diagonais)."""
     pasta = os.path.join(DATASET_DIR, str(usuario_id))
-    total = len([a for a in os.listdir(pasta) if a.endswith(".png")]
+    total = len([a for a in os.listdir(pasta) if a.endswith(".png.enc")]
                 ) if os.path.isdir(pasta) else 0
     if total <= quantas:
         return list(range(total))
@@ -376,10 +377,13 @@ def rosto_foto(usuario_id, n):
     with banco.conexao() as db:
         if not pode_ver_rosto(db, usuario_id):
             abort(403)
-    caminho = os.path.join(DATASET_DIR, str(usuario_id), f"{n:03d}.png")
+    caminho = caminho_foto(os.path.join(DATASET_DIR, str(usuario_id)), n)
     if not os.path.exists(caminho):
         abort(404)
-    return send_file(caminho, mimetype="image/png", max_age=0)
+    resposta = send_file(io.BytesIO(ler_foto(caminho)), mimetype="image/png")
+    # a foto só existe em claro na memória: o navegador não deve guardá-la
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
 
 
 @app.route("/rostos")
@@ -798,8 +802,11 @@ def api_rosto(usuario_id):
     pasta = os.path.join(DATASET_DIR, str(usuario_id))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
+        # decifra para enviar: cada totem cifra de novo com a própria chave
         for arquivo in sorted(os.listdir(pasta)):
-            z.write(os.path.join(pasta, arquivo), arquivo)
+            if arquivo.endswith(".png.enc"):
+                z.writestr(arquivo.removesuffix(".enc"),
+                           ler_foto(os.path.join(pasta, arquivo)))
     buf.seek(0)
     return send_file(buf, mimetype="application/zip")
 

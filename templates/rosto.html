@@ -28,6 +28,7 @@
     <div>
       <div class="camera" id="caixa-camera" hidden>
         <video id="video" class="espelho" playsinline muted></video>
+        <img id="imagem-servidor" class="espelho" alt="Câmera do servidor" hidden>
         <canvas id="sobreposicao" class="espelho"></canvas>
       </div>
 
@@ -53,7 +54,7 @@
         {% for e in etapas %}<li>{{ e.instrucao }}</li>{% endfor %}
       </ol>
       <div class="acoes">
-        <button class="botao secundario" id="pular" disabled>Pular esta volta</button>
+        <button class="botao secundario" id="pular" disabled>Pular esta etapa</button>
         <a class="botao leve" href="{{ url_for('rosto') }}">Cancelar</a>
       </div>
     </div>
@@ -77,27 +78,76 @@
     const captura = document.createElement("canvas");
     const itens = document.querySelectorAll("#passos li");
     const erro = document.getElementById("erro-camera");
+    const imagemServidor = document.getElementById("imagem-servidor");
     let fluxo = null, ativo = false;
+    // "navegador": webcam deste aparelho; "servidor": câmera ligada ao
+    // servidor (ex.: celular com DroidCam), usada quando não há webcam.
+    let modo = null;
 
     function mostrarErro(texto) { erro.textContent = texto; erro.hidden = false; }
+
+    async function quadroDoServidor() {
+      const r = await fetch("{{ url_for('camera.quadro_camera') }}", { cache: "no-store" });
+      if (!r.ok) {
+        let msg = "Sem imagem da câmera do servidor.";
+        try { msg = (await r.json()).erro || msg; } catch (e) {}
+        throw new Error(msg);
+      }
+      return await r.blob();
+    }
+
+    async function abrirCamera() {
+      let motivo = "Não foi possível abrir a câmera. Permita o acesso à câmera no navegador e tente de novo.";
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          fluxo = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+          video.srcObject = fluxo;
+          await video.play();
+          return "navegador";
+        } catch (e) {
+          if (e.name === "NotAllowedError") throw new Error(motivo);
+        }
+      } else {
+        motivo = "O navegador bloqueou a câmera porque a página não está em HTTPS. " +
+                 "No celular, abra o sistema pelo endereço https:// (servidor iniciado com --https).";
+      }
+      // Sem webcam neste aparelho: tenta a câmera do servidor (DroidCam).
+      try {
+        const foto = await quadroDoServidor();
+        mostrarQuadro(foto);
+        video.hidden = true;
+        imagemServidor.hidden = false;
+        return "servidor";
+      } catch (e) {
+        throw new Error(motivo + " Câmera do servidor: " + e.message);
+      }
+    }
+
+    // A câmera do servidor pode vir em pé (celular): a caixa segue o formato
+    // da imagem, senão o "cover" corta o rosto e o anel sai da tela.
+    imagemServidor.onload = () => {
+      const w = imagemServidor.naturalWidth, h = imagemServidor.naturalHeight;
+      const caixa = document.getElementById("caixa-camera");
+      caixa.style.aspectRatio = `${w} / ${h}`;
+      caixa.style.maxWidth = `calc(70vh * ${w / h})`;
+    };
+
+    function mostrarQuadro(foto) {
+      const antigo = imagemServidor.src;
+      imagemServidor.src = URL.createObjectURL(foto);
+      if (antigo) URL.revokeObjectURL(antigo);
+    }
 
     document.getElementById("consentimento").onsubmit = async (ev) => {
       ev.preventDefault();
       erro.hidden = true;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        mostrarErro("O navegador bloqueou a câmera porque a página não está em HTTPS. " +
-                    "No celular, abra o sistema pelo endereço https:// (servidor iniciado com --https).");
-        return;
-      }
       try {
-        fluxo = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        modo = await abrirCamera();
       } catch (e) {
-        mostrarErro("Não foi possível abrir a câmera. Permita o acesso à câmera no navegador e tente de novo.");
+        mostrarErro(e.message);
         return;
       }
-      video.srcObject = fluxo;
-      await video.play();
       const r = await fetch("{{ url_for('rosto_iniciar') }}", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ consentimento: true }) });
@@ -117,8 +167,14 @@
     // fica verde quando a foto daquela direção já foi tirada. O canvas é
     // espelhado junto com o vídeo, então os ângulos do servidor (em
     // coordenadas da imagem) já aparecem do lado certo.
+    function tamanhoImagem() {
+      return modo === "servidor"
+        ? [imagemServidor.naturalWidth, imagemServidor.naturalHeight]
+        : [video.videoWidth, video.videoHeight];
+    }
+
     function desenhar(s) {
-      sobre.width = video.videoWidth; sobre.height = video.videoHeight;
+      [sobre.width, sobre.height] = tamanhoImagem();
       const c = sobre.getContext("2d");
       c.clearRect(0, 0, sobre.width, sobre.height);
       if (!s.rosto) return;
@@ -153,9 +209,12 @@
     function atualizar(s) {
       desenhar(s);
       document.getElementById("instrucao").textContent = s.rosto ? s.instrucao : "Procurando seu rosto...";
+      const contagem = s.tipo === "lado" ? "fotos deste lado"
+                     : s.tipo === "vertical" ? "fotos com o queixo nesta posição"
+                     : s.tipo === "ombro" ? "fotos com a cabeça inclinada"
+                     : "fotos de frente";
       document.getElementById("detalhe").textContent = s.rosto
-        ? (s.circulo ? `${s.na_etapa} de ${s.total_etapa} direções nesta volta`
-                     : `${s.na_etapa} de ${s.total_etapa} fotos de frente`)
+        ? `${s.na_etapa} de ${s.total_etapa} ${contagem}` + (s.dica ? ` · ${s.dica}` : "")
         : "Centralize o rosto na câmera, com o rosto bem iluminado.";
       document.getElementById("barra").style.width =
         (s.total_etapa ? 100 * s.na_etapa / s.total_etapa : 100) + "%";
@@ -168,13 +227,24 @@
 
     async function laco() {
       while (ativo) {
-        if (!video.videoWidth) { await new Promise(r => setTimeout(r, 100)); continue; }
-        const escala = Math.min(1, 640 / video.videoWidth);
-        captura.width = Math.round(video.videoWidth * escala);
-        captura.height = Math.round(video.videoHeight * escala);
-        captura.getContext("2d").drawImage(video, 0, 0, captura.width, captura.height);
-        const foto = await new Promise(r => captura.toBlob(r, "image/jpeg", 0.85));
-        let s;
+        let foto, s;
+        if (modo === "servidor") {
+          try {
+            foto = await quadroDoServidor();
+          } catch (e) {
+            document.getElementById("detalhe").textContent = e.message;
+            await new Promise(r => setTimeout(r, 500));
+            continue;
+          }
+          mostrarQuadro(foto);
+        } else {
+          if (!video.videoWidth) { await new Promise(r => setTimeout(r, 100)); continue; }
+          const escala = Math.min(1, 640 / video.videoWidth);
+          captura.width = Math.round(video.videoWidth * escala);
+          captura.height = Math.round(video.videoHeight * escala);
+          captura.getContext("2d").drawImage(video, 0, 0, captura.width, captura.height);
+          foto = await new Promise(r => captura.toBlob(r, "image/jpeg", 0.85));
+        }
         try {
           const r = await fetch("{{ url_for('rosto_quadro') }}", {
             method: "POST", headers: { "Content-Type": "image/jpeg" }, body: foto });
@@ -191,7 +261,7 @@
 
     function terminar(s) {
       ativo = false;
-      fluxo.getTracks().forEach(t => t.stop());
+      if (fluxo) fluxo.getTracks().forEach(t => t.stop());
       document.getElementById("caixa-camera").hidden = true;
       document.getElementById("pular").hidden = true;
       document.getElementById("instrucao").textContent = "Cadastro concluído";

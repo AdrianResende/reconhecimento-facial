@@ -242,6 +242,81 @@ def video_testes():
                     mimetype="multipart/x-mixed-replace; boundary=frame")
 
 
+# ------------------------------------------------- quadro avulso (cadastro)
+#
+# Quando o computador não tem webcam (ex.: celular com DroidCam), a página
+# "Meu rosto" pede quadros da câmera do servidor, um por vez. Uma thread
+# mantém a câmera aberta enquanto chegam pedidos e a solta depois de alguns
+# segundos parada, para o totem e os testes poderem usá-la.
+
+OCIOSO_LEITOR = 10  # segundos sem pedidos até soltar a câmera
+leitor = {"ativo": False, "frame": None, "erro": None, "pedido": 0.0}
+trava_leitor = threading.Lock()
+
+
+def _ler_continuamente():
+    try:
+        camera = Camera(config["fonte"], config["rotacao"])
+    except RuntimeError as e:
+        with trava_leitor:
+            leitor.update(ativo=False, erro=str(e))
+        trava_camera.release()
+        return
+    try:
+        while True:
+            frame = camera.ler()
+            with trava_leitor:
+                if frame is not None:
+                    leitor["frame"] = frame
+                if time.time() - leitor["pedido"] > OCIOSO_LEITOR:
+                    leitor.update(ativo=False, frame=None)
+                    break
+    finally:
+        camera.fechar()
+        trava_camera.release()
+
+
+def pedido_local():
+    """True se a página foi aberta no próprio servidor (não em outro aparelho)."""
+    import socket
+    proprios = {"127.0.0.1", "::1"}
+    try:
+        proprios.update(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        pass
+    return request.remote_addr in proprios
+
+
+@bp.route("/camera/quadro")
+def quadro_camera():
+    if g.get("usuario") is None:
+        abort(401)
+    if not pedido_local():
+        return jsonify(erro="A câmera do servidor só pode ser usada no "
+                            "próprio computador do servidor."), 403
+    with trava_leitor:
+        leitor["pedido"] = time.time()
+        if not leitor["ativo"]:
+            if not trava_camera.acquire(timeout=3):
+                return jsonify(erro="A câmera está em uso pelo totem ou pelos "
+                                    "testes. Feche essa página e tente de novo."), 409
+            leitor.update(ativo=True, frame=None, erro=None)
+            threading.Thread(target=_ler_continuamente, daemon=True).start()
+
+    limite = time.time() + 10
+    while time.time() < limite:
+        with trava_leitor:
+            frame, erro = leitor["frame"], leitor["erro"]
+        if frame is not None:
+            ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            return Response(jpeg.tobytes(), mimetype="image/jpeg",
+                            headers={"Cache-Control": "no-store"})
+        if erro:
+            return jsonify(erro=erro), 503
+        time.sleep(0.05)
+    return jsonify(erro="Sem imagem da câmera do servidor."), 504
+
+
 # ---------------------------------------------------------------- totem na tela
 
 @bp.route("/totem/<int:sala_id>")
