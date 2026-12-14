@@ -34,13 +34,18 @@
     \label{#4}
   \end{figure}}
 
+% Marca em vermelho os dados que só o autor pode informar (apagar antes da entrega)
+\newcommand{\pendente}[1]{\textcolor{red}{[#1]}}
+% Usado no .bib para evitar o ponto após partícula final (ex.: "B. F. dos")
+\makeatletter\newcommand{\semponto}{\aftergroup\@gobble}\makeatother
+
 \newcommand{\imgtela}[1]{
   \IfFileExists{#1}{\includegraphics[width=\linewidth]{#1}}%
     {\fbox{\parbox{.85\linewidth}{\centering\vspace{1cm}[inserir captura: #1]\vspace{1cm}}}}}
 
-\title{FaceAttend: Protótipo de Reconhecimento Facial para Apoio ao Registro de Presença em Aulas Universitárias}
+\title{FaceAttend: Prova de Conceito de Reconhecimento Facial com um Único Usuário Cadastrado para Apoio ao Registro de Presença em Aulas}
 
-\author{Adrian Resende do Nascimento\inst{1}, José Osvano da Silva\inst{1}}
+\author{Adrian Resende do Nascimento\inst{1}, José Osvano da Silva (orientador)\inst{1}}
 
 \address{Centro Universitário Presidente Antônio Carlos (UNIPAC)\\
  Rua Dr. Antonino Sena Figueiredo, n° 807 – Santa Tereza I, Barbacena/MG – Brasil
@@ -52,60 +57,52 @@
 \maketitle
 
 \begin{resumo}
-O registro de frequência no ensino superior ainda depende, em muitas instituições,
-de chamada oral ou lista de assinatura, que consomem tempo e permitem fraudes.
-Este estudo exploratório apresenta o FaceAttend, protótipo de baixo custo com
-celular fixo na entrada, que detecta o rosto com YuNet e o identifica com LBPH
-após cadastro guiado. O autor, único cadastrado, fez 50 tentativas em 9 casos de
-teste, com variação de distância (25~cm a 2~m), de ângulo do rosto e fraudes com
-foto e vídeo. A taxa de identificação correta foi de 94,3\% (33 de 35), com tempo
-médio de 0,34~s. Das 15 fraudes, 3
-(20,0\%), todas com foto, geraram presença. O protótipo não substitui a chamada:
-não tem detecção de vivacidade e foi testado com uma só pessoa.
+A chamada oral e a lista de assinatura consomem tempo de aula e permitem fraudes.
+Esta prova de conceito apresenta o FaceAttend, protótipo de baixo custo com
+celular fixo na entrada, que detecta o rosto com YuNet e o reconhece com LBPH
+após cadastro guiado. O autor, único cadastrado, fez 50 tentativas em 9 casos,
+variando distância, ângulo do rosto e fraudes com foto e vídeo. O sistema
+reconheceu o autor em 33 de 35 tentativas genuínas (94\%), em 0,34~s em média, e
+3 de 15 fraudes (20\%), todas com foto, geraram presença. Sem detecção de
+vivacidade e testado com uma só pessoa, ele não substitui a chamada.
 
 \vspace{0.5cm}
 \noindent \textbf{Palavras-chave:} biometria; visão computacional; controle de
-frequência; processamento de imagens; proteção de dados; estudo exploratório
+frequência; processamento de imagens; proteção de dados; prova de conceito
 \end{resumo}
 
 \begin{abstract}
-Attendance in higher education still relies, in many institutions, on roll calls
-or signature sheets, which take class time and allow fraud. This exploratory
-study presents FaceAttend, a low-cost prototype with a smartphone fixed at the
-entrance, which detects the face with YuNet and identifies it with LBPH after a
+Roll calls and signature sheets take class time and allow fraud. This proof of
+concept presents FaceAttend, a low-cost prototype with a smartphone fixed at the
+entrance, which detects the face with YuNet and recognizes it with LBPH after a
 guided enrollment. The author, the only enrolled person, made 50 attempts in 9
-test cases, varying distance (25~cm to 2~m), face angle and fraud with a photo and
-a video. The correct identification rate was 94.3\% (33 of 35), with a mean time
-of 0.34~s. Of the 15 fraud attempts, 3 (20.0\%),
-all with a photo, led to attendance. The prototype does not replace the roll call:
-it has no liveness detection and was tested with a single person.
+cases, varying distance, face angle and fraud with a photo and a video. The
+system recognized the author in 33 of 35 genuine attempts (94\%), in 0.34~s on
+average, and 3 of 15 fraud attempts (20\%), all with a photo, led to attendance.
+Without liveness detection and tested with a single person, it does not replace
+the roll call.
 
 \vspace{0.5cm}
 \noindent \textbf{Keywords:} biometrics; computer vision; attendance management;
-image processing; data protection; exploratory study
+image processing; data protection; proof of concept
 \end{abstract}
 
 % =====================================================================
 \section{Introdução}
 % =====================================================================
 
-O registro de frequência é obrigatório no ensino superior presencial. A Lei de
-Diretrizes e Bases da Educação Nacional (LDB), em seu art.~47, §~3º, exige a
-frequência de alunos e professores, exceto na educação a
-distância~\cite{brasil1996}, e esse registro embasa decisões como a reprovação por
-faltas. Mesmo assim, muitas instituições ainda dependem de chamada oral ou lista
-de assinatura~\cite{lateef2023}. Esses métodos consomem tempo de aula, que se
-acumula ao longo do semestre~\cite{pires2025}, e estão sujeitos a erros de
-lançamento e a fraudes, pois um estudante pode responder ou assinar por
+No ensino superior presencial, a frequência de alunos e professores é exigida pelo
+art.~47, §~3º, da Lei de Diretrizes e Bases da Educação Nacional
+(LDB)~\cite{brasil1996}. Muitas instituições ainda usam chamada oral ou lista de
+assinatura~\cite{lateef2023}, métodos que consomem tempo de aula~\cite{pires2025} e
+permitem erros e fraudes, como um estudante responder ou assinar por
 outro~\cite{lateef2023}.
 
-O reconhecimento facial por aprendizado profundo já alcança, em bases de teste,
-taxas de acerto próximas às de seres humanos~\cite{wang2021} e funciona sem
-contato, o que se adequa ao registro na entrada da sala. Contudo, a tecnologia
-traz riscos: a biometria facial é dado pessoal sensível pela Lei Geral de Proteção de Dados Pessoais
-(LGPD)~\cite{brasil2018}, os algoritmos podem errar mais para alguns grupos de
-pessoas~\cite{grother2019} e um sistema sem proteção pode ser enganado por uma
-foto~\cite{iso30107}.
+O reconhecimento facial funciona sem contato e pode apoiar o registro na entrada da
+sala~\cite{wang2021}. Entretanto, a biometria é dado pessoal sensível segundo a Lei
+Geral de Proteção de Dados Pessoais (LGPD)~\cite{brasil2018}, e há riscos de viés
+algorítmico~\cite{grother2019} e de fraude por apresentação de
+fotos~\cite{iso30107}.
 
 A maior parte dos estudos usa câmeras que filmam a sala
 inteira~\cite{lateef2023,sciencedirect2025,pires2025}, nas quais os rostos
@@ -113,28 +110,41 @@ aparecem pequenos e em posições variadas, o que reduz o
 desempenho~\cite{pires2025}. Outros capturam um
 estudante por vez~\cite{oshin2025,touzene2024}, e há trabalhos brasileiros em que
 o professor usa um dispositivo móvel para fotografar a
-turma~\cite{ifpb_moveis,parana2025}. Na busca realizada
-(Seção~\ref{sec:relacionados}), não se localizou estudo que combine captura
-individual na entrada, celular fixo na porta, variação controlada de distância e
-de ângulo do rosto e testes de fraude, com medida do tempo de identificação.
+turma~\cite{ifpb_moveis,parana2025}. Um celular fixo na porta, que reconhece uma
+pessoa por vez, é uma das formas mais baratas de equipar uma sala, mas sua adoção
+depende de três decisões de projeto: onde fixar o aparelho, o que depende das
+distâncias e dos ângulos do rosto em que o reconhecimento funciona; se a entrada
+da turma forma fila, o que depende do tempo que cada pessoa precisa ficar diante
+da câmera; e se o professor ainda precisa conferir a lista, o que depende de uma
+foto ou um vídeo exibidos em outro celular gerarem ou não presença. Cada um desses
+aspectos aparece isoladamente na literatura, como o ângulo em Touzene et
+al.~\shortcite{touzene2024} e a captura individual em Oshin et
+al.~\shortcite{oshin2025}, mas, na busca realizada (Seção~\ref{sec:relacionados}),
+nenhum trabalho os mede em conjunto nesse cenário. A questão que a literatura
+localizada não responde é, portanto, se um celular fixo na porta, com um método leve
+de reconhecimento, atende a essas três decisões.
 
-Para investigar essa lacuna, apresenta-se o FaceAttend, protótipo \emph{web} em
+Para investigar essa questão, apresenta-se o FaceAttend, protótipo \emph{web} em
 que a administração cria contas, salas, disciplinas e horários, e cada estudante
 ou professor cadastra o próprio rosto após autorizar o uso da imagem. O sistema
 reconhece rostos a partir da câmera de um celular e registra a presença na aula
 em andamento, com o horário de entrada. A integração com o sistema acadêmico da
 universidade não faz parte desta versão.
 
-A pergunta de pesquisa é: \emph{qual é o desempenho do FaceAttend ao identificar
-uma pessoa parada diante da câmera de um celular fixo, simulando a entrada da
-sala, sob diferentes distâncias e ângulos do rosto e diante de apresentações de
-foto e vídeo?} O objetivo geral é desenvolver um protótipo
+A pergunta de pesquisa é: \emph{o FaceAttend atinge metas definidas de taxa de
+reconhecimento, de tempo e de rejeição de fraudes ao reconhecer seu único usuário
+cadastrado, parado diante da câmera de um celular fixo que simula a entrada da sala,
+sob diferentes distâncias e ângulos do rosto e diante de apresentações de foto e
+vídeo desse usuário?} As metas estão na Seção~\ref{sec:metas}. Como há um único
+cadastrado, o estudo é uma prova de conceito: verifica se o sistema reconhece esse
+usuário e se aceita os ataques, mas não mede a identificação entre vários
+cadastrados. O objetivo geral é desenvolver um protótipo
 de baixo custo para reconhecimento facial individual na entrada de ambientes
 educacionais e avaliar seu funcionamento sob diferentes condições de captura. Os
 objetivos específicos são: (i) levantar os requisitos, incluindo os de proteção de
 dados; (ii) modelar as interações entre usuários e sistema; (iii) implementar o
 módulo de detecção e reconhecimento; e (iv) avaliar o desempenho sob diferentes
-distâncias e ângulos e diante de fraudes. O artigo apresenta a fundamentação
+distâncias e ângulos e diante de fraudes, em relação às metas. O artigo apresenta a fundamentação
 (Seção~\ref{sec:fundamentacao}), a metodologia (Seção~\ref{sec:metodologia}), os
 resultados e as limitações (Seção~\ref{sec:resultados}) e a conclusão
 (Seção~\ref{sec:conclusao}).
@@ -147,34 +157,26 @@ resultados e as limitações (Seção~\ref{sec:resultados}) e a conclusão
 \subsection{Controle de frequência}
 \label{sec:frequencia}
 
-As alternativas de controle de frequência diferem quanto ao tempo de execução,
-custo, possibilidade de fraude e necessidade de contato físico. A chamada oral e a
-lista de assinatura dispensam equipamentos, mas consomem tempo de aula e permitem
-que um estudante responda ou assine por outro. O cartão RFID (\emph{Radio-Frequency
-Identification}) é rápido e barato, embora possa ser emprestado. A impressão
-digital dificulta esse tipo de fraude, mas exige contato com o leitor, pode gerar
-filas e demanda equipamento específico~\cite{lateef2023}. O código QR, lido por um
-celular, dispensa leitores dedicados, mas pode ser compartilhado com pessoas
-ausentes~\cite{oshin2025}. O reconhecimento facial identifica sem contato físico,
-dispensa dispositivos que possam ser emprestados e permite o registro durante a
-entrada na sala, mas demanda processamento, depende das condições de captura e
-envolve dados sensíveis (Seção~\ref{sec:privacidade}).
+Chamada oral e lista de assinatura têm baixo custo, mas consomem tempo e permitem
+que alguém responda ou assine por outra pessoa. Cartões RFID (\emph{Radio-Frequency
+Identification}) são rápidos, porém podem ser emprestados; a impressão digital
+dificulta a fraude, mas exige contato e leitor específico~\cite{lateef2023}. Códigos
+QR dispensam leitores dedicados, mas podem ser compartilhados~\cite{oshin2025}. O
+reconhecimento facial evita contato e empréstimo de cartões, mas depende das
+condições de captura e trata dados sensíveis (Seção~\ref{sec:privacidade}).
 
 \subsection{Detecção facial}
 \label{sec:deteccao}
 
-No reconhecimento facial, o processo envolve capturar a imagem, detectar o rosto,
-extrair características e compará-las com uma base de pessoas
-cadastradas~\cite{wang2021}; se a detecção falha, não há reconhecimento. O
-FaceAttend usa o YuNet, rede neural convolucional leve de detecção facial
-disponível no OpenCV~\cite{opencvdocs}, também empregada por Touzene et
-al.~\shortcite{touzene2024}. Além da caixa do rosto, o YuNet retorna pontos de
-referência, como os olhos, usados para alinhar o rosto antes do reconhecimento
-(Seção~\ref{sec:modulo}). Os detectores clássicos, como a cascata de Haar de Viola
-e Jones~\cite{viola2001}, funcionam em tempo real em processadores comuns, mas
-foram concebidos para rostos frontais; os baseados em redes neurais, como o
-MTCNN~\cite{lateef2023} e o YuNet, em geral toleram melhor variações de pose e de
-escala.
+O reconhecimento facial captura a imagem, detecta o rosto, extrai suas
+características e as compara com uma base cadastrada~\cite{wang2021}. O FaceAttend
+usa o YuNet~\cite{wu2023yunet}, detector leve projetado para dispositivos de borda,
+disponível no OpenCV~\cite{opencvdocs} e também empregado
+por Touzene et al.~\shortcite{touzene2024}. O detector fornece pontos de referência,
+como os olhos, usados no alinhamento (Seção~\ref{sec:modulo}). Em comparação com
+detectores clássicos, como Viola e Jones~\cite{viola2001}, redes neurais como
+MTCNN~\cite{zhang2016mtcnn} e YuNet~\cite{wu2023yunet} tendem a tolerar melhor
+variações de pose e escala.
 
 O detector só aceita rostos acima de um tamanho mínimo em pixels, o que limita a
 distância de operação, já que o rosto ocupa menos pixels à medida que a pessoa se
@@ -184,31 +186,33 @@ desfoque~\cite{karahan2016,carneiro2023}.
 \subsection{Reconhecimento facial}
 \label{sec:reconhecimento}
 
-O FaceAttend realiza identificação (1:N), isto é, procura o rosto entre os
-cadastrados, em vez de confirmar uma identidade informada (1:1)~\cite{jain2004}.
-O método é o LBPH (\emph{Local Binary Patterns Histograms})~\cite{ahonen2006}. O
-operador LBP compara cada pixel com seus vizinhos e gera um código binário que
-descreve a textura local. A imagem é dividida em uma grade de células, calcula-se o
-histograma dos códigos de cada uma e os histogramas são concatenados em um vetor.
-Na identificação, esse vetor é comparado com os das amostras cadastradas, e o
-sistema retorna a pessoa mais próxima, com a respectiva distância
-(qui-quadrado, no OpenCV~\cite{opencvdocs}). O valor que o OpenCV chama de
-``confiança'' é essa distância, chamada neste trabalho de \emph{distância LBPH}:
-quanto menor, maior a semelhança. Um limiar separa ``identificado'' de ``não
-identificado''.
+O FaceAttend foi projetado para identificação (1:N), buscando o rosto entre os
+cadastrados, e não para verificação (1:1)~\cite{jain2004}. Com um único cadastrado,
+como nos testes deste trabalho, a busca se reduz a comparar o rosto com esse usuário
+e decidir pelo limiar, o que equivale a uma verificação; por isso, os testes não
+avaliam a identificação entre vários cadastrados. Usa o LBPH (\emph{Local Binary Patterns
+Histograms})~\cite{ahonen2006}, que descreve a textura local por códigos binários e
+histogramas calculados em uma grade de regiões. Na identificação, os histogramas são
+comparados aos das amostras cadastradas por uma distância
+qui-quadrado~\cite{opencvdocs}. Neste trabalho, essa medida é chamada \emph{distância
+LBPH}: quanto menor, maior a semelhança. Um limiar define se o rosto é identificado.
 
 Os métodos de maior acurácia representam o rosto por \emph{embeddings} gerados por
-redes profundas, como FaceNet e ArcFace, e são mais robustos a iluminação e
+redes profundas, como FaceNet~\cite{schroff2015facenet} e
+ArcFace~\cite{deng2019arcface}, e são mais robustos a iluminação e
 pose~\cite{wang2021}. O LBPH é mais sensível, pois descreve a textura em uma grade
 fixa: se o rosto gira ou a luz muda, a textura de cada célula muda. Em
 compensação, é leve, roda em CPU, usa poucas amostras por pessoa e está no OpenCV.
-Por isso foi adotado como linha de base de baixo custo, compatível com a migração
-prevista para um \emph{Raspberry Pi}. Entre os trabalhos da
+Foi escolhido por esses motivos de custo e por ser compatível com a migração
+prevista para um \emph{Raspberry Pi}~\cite{raspberrypi}. Não houve comparação com
+um método baseado em \emph{embeddings}, como o SFace~\cite{zhong2021sface}, também
+disponível no OpenCV; por isso, este trabalho não afirma que o LBPH seja a melhor
+escolha, apenas que é a de menor custo de implantação. Entre os trabalhos da
 Tabela~\ref{tab:comparativo}, apenas Lateef e Kamil~\shortcite{lateef2023} incluem
 o LBPH. Como o LBPH retorna a amostra cadastrada mais próxima, uma forma de reduzir
 sua sensibilidade sem trocar o método é cadastrar amostras com o rosto em
 diferentes poses. Essa é a ideia do cadastro guiado do FaceAttend
-(Seção~\ref{sec:modulo}), semelhante ao cadastro do Face ID, da Apple.
+(Seção~\ref{sec:modulo}).
 
 \subsection{Desempenho e métricas}
 \label{sec:metricas}
@@ -228,11 +232,26 @@ Negative Identification Rate}) é a razão entre
 as tentativas de cadastrados em que a identidade correta não foi retornada,
 (b) + (c), e o total delas; logo, FNIR = 1 $-$ TIC. A taxa de falsos positivos de
 identificação (FPIR, do inglês \emph{False Positive Identification Rate}) é a razão entre os desfechos (d) com aceitação e as
-tentativas de não cadastrados. As tentativas com foto ou vídeo são ataques de
-apresentação~\cite{iso30107} e são relatadas à parte, como proporção de ataques
-que geraram registro de presença. Mede-se ainda o tempo até a decisão. O
-desempenho cai com iluminação ruim, rostos pequenos e pose
-desfavorável~\cite{wang2021}.
+tentativas de não cadastrados.
+
+As tentativas com foto ou vídeo são ataques de apresentação~\cite{iso30107},
+relatados com os termos da ISO/IEC 30107-3~\cite{iso30107_3}, por espécie de
+instrumento de ataque (foto e vídeo). A APCER (\emph{Attack Presentation
+Classification Error Rate}) avalia um subsistema de detecção de ataques, que o
+FaceAttend não tem; por isso, a avaliação é feita no sistema completo, com a taxa de
+identificação de apresentações de ataque de impostor (IAPIR, do inglês
+\emph{Impostor Attack Presentation Identification Rate}), isto é, a proporção de
+ataques em que a identidade visada é retornada, o que aqui equivale a gerar
+presença. Relata-se também a proporção de ataques sem resposta do sistema
+(APNRR, do inglês \emph{Attack Presentation Non-Response Rate}), que aqui
+corresponde aos ataques em que o rosto não foi detectado de forma contínua. Mede-se
+ainda o tempo até a decisão. O desempenho cai com iluminação ruim, rostos pequenos e
+pose desfavorável~\cite{wang2021}.
+
+Neste trabalho, foram medidas a TIC, a FNIR, a IAPIR, a APNRR e o tempo. A FPIR
+não foi medida nos testes práticos, apenas estimada \emph{offline}
+(Seção~\ref{sec:analise}), e a troca de identidade não pôde ser medida, pois havia
+um único cadastrado.
 
 \subsection{Privacidade e segurança}
 \label{sec:privacidade}
@@ -277,7 +296,7 @@ Patel et al. (2025) & Sala inteira; câmera de vigilância e PC; 41 estudantes &
 ResNet-50 e VGG-16 com transferência de aprendizado & Precisão de 96\% e
 revocação de 93\% (ResNet-50) & Não variou fatores \\ \hline
 Oshin et al. (2025) & Individual, diante da câmera; \emph{hardware} n.i. &
-ArcFace (InsightFace) & Sem valores numéricos; melhor limiar: 0,5 & Limiar,
+ArcFace (InsightFace~\cite{insightface}) & Sem valores numéricos; melhor limiar: 0,5 & Limiar,
 iluminação, câmera \\ \hline
 Touzene et al. (2024) & Individual, entrada em laboratórios; \emph{Raspberry Pi}
 e \emph{Pi Camera}; 77 cadastrados & YuNet; SFace & 82\% sem acessórios; 25\% com
@@ -295,9 +314,9 @@ professor com celular; 20 validações em 6 turmas & Solução proprietária (n.
 Precisão média de 91,1\%; tempo médio de 2~min & Conexão, posição dos alunos,
 tamanho da turma \\ \hline
 \textbf{Este trabalho} (Face\-Attend) & Individual, pessoa parada diante de
-celular fixo, simulando a porta; celular e PC; 1 participante & YuNet;
-LBPH com cadastro guiado & TIC de 94,3\% e acurácia de 90,0\% em 50 tentativas;
-tempo médio de 0,34~s; 3 de 15 fraudes aceitas (foto) & Distância, ângulo, fraude com foto
+celular fixo, simulando a porta; celular e PC; 1 participante, único cadastrado & YuNet;
+LBPH com cadastro guiado & TIC de 94\% (33/35); tempo médio de 0,34~s; 3 de 15
+fraudes aceitas (foto) & Distância, ângulo, fraude com foto
 e vídeo \\ \hline
 \end{tabular}
 
@@ -305,24 +324,22 @@ e vídeo \\ \hline
 \raggedright\scriptsize n.i.: não informado na versão consultada. IP:
 \emph{Internet Protocol}; PC: computador pessoal; HOG: \emph{Histogram of Oriented
 Gradients}; MTCNN: \emph{Multi-task Cascaded Convolutional Networks}; TIC: taxa
-de identificação correta. Os protocolos não são equivalentes: a tabela posiciona
+de identificação correta. Métodos: MTCNN~\cite{zhang2016mtcnn},
+FaceNet~\cite{schroff2015facenet}, ArcFace~\cite{deng2019arcface},
+YuNet~\cite{wu2023yunet} e SFace~\cite{zhong2021sface}. Os protocolos não são equivalentes: a tabela posiciona
 os trabalhos, sem ranqueá-los.
 \end{table}
 
-Quatro trabalhos registram a sala inteira, com bases e métricas
-distintas~\cite{lateef2023,sciencedirect2025,pires2025,parana2025}. Os demais
-capturam um estudante por vez diante da câmera~\cite{oshin2025,ifpb_checkinclassroom}
-ou na entrada de laboratórios~\cite{touzene2024}. Barbosa e
-Correa~\shortcite{ifpb_moveis} usam celular, mas operado pelo professor dentro da
-sala, e não fixo na entrada. Crepaldi et al.~\shortcite{parana2025} avaliaram uma
-solução em escola pública e apontam limitações de conexão e de posicionamento dos
-alunos. A maioria compara \emph{embeddings} com um
-limiar~\cite{oshin2025,touzene2024,pires2025,ifpb_checkinclassroom,ifpb_moveis}, e
-cada estudo testou fatores diferentes: acessórios, com queda de 82\% para 17\% de
-acurácia com capuz~\cite{touzene2024}; distância~\cite{lateef2023};
-resolução~\cite{pires2025}; e iluminação~\cite{oshin2025}. Entre os trabalhos com
-avaliação experimental, apenas Pires et al.~\shortcite{pires2025} discutem a LGPD,
-e nenhum testa fraudes com fotos.
+Quatro estudos capturam a sala
+inteira~\cite{lateef2023,sciencedirect2025,pires2025,parana2025}; outros três fazem
+captura individual diante da câmera~\cite{oshin2025,ifpb_checkinclassroom} ou na
+entrada de laboratórios~\cite{touzene2024}. Barbosa e Correa~\shortcite{ifpb_moveis}
+usam celular operado pelo professor dentro da sala, enquanto Crepaldi et
+al.~\shortcite{parana2025} relatam limitações de conexão e posicionamento. Os
+trabalhos variam nos métodos e fatores avaliados, como acessórios, distância,
+resolução e iluminação~\cite{touzene2024,lateef2023,pires2025,oshin2025}. Entre os
+estudos experimentais, apenas Pires et al.~\shortcite{pires2025} discutem a LGPD;
+nenhum dos trabalhos selecionados testa fraude com fotos.
 
 O FaceAttend, portanto, não é o primeiro sistema dessa categoria. Na busca
 realizada, não se localizou trabalho que reúna captura individual na entrada,
@@ -340,16 +357,33 @@ lacuna.
 \subsection{Tipo de pesquisa e requisitos}
 \label{sec:requisitos}
 
-A pesquisa é aplicada e experimental: desenvolveu-se um protótipo, avaliado por
-testes práticos com análise descritiva. A abordagem é quantitativa, pois o
-desempenho é expresso em taxas e tempos medidos a cada tentativa, e o delineamento
-é exploratório, dado que o teste teve um único participante. Os requisitos foram
-levantados a partir da análise do processo de chamada em sala, dos trabalhos
-relacionados e dos arts.~6º e~11 da LGPD~\cite{brasil2018}. Os requisitos
-funcionais (RF) estão na Tabela~\ref{tab:casosuso}. Os não funcionais são: baixo
-custo, com celular e computador comum; processamento local, sem envio de imagens a
-serviços externos; e proteção dos dados biométricos, com consentimento do titular,
-uso restrito à finalidade de registro de presença e acesso restrito às imagens.
+A pesquisa é aplicada, experimental, quantitativa e exploratória: desenvolveu-se o
+protótipo e avaliaram-se taxas e tempos em testes práticos com um participante. Os
+requisitos foram definidos a partir do processo de chamada, dos trabalhos relacionados
+e dos arts.~6º e~11 da LGPD~\cite{brasil2018}. Os requisitos funcionais (RF) estão na
+Tabela~\ref{tab:casosuso}; os não funcionais são baixo custo, processamento local e
+proteção dos dados biométricos, com consentimento, finalidade restrita e acesso
+controlado.
+
+\subsection{Metas de desempenho}
+\label{sec:metas}
+
+Para responder à pergunta de pesquisa com um critério objetivo, adotam-se três
+metas, baseadas nos trabalhos da Tabela~\ref{tab:comparativo} e no uso na porta da
+sala. \textbf{(M1) Reconhecimento:} TIC de pelo menos 90\% nas tentativas
+genuínas, valor próximo dos relatados em sala, como 91,1\% de precisão média em
+Crepaldi et al.~\shortcite{parana2025} e 91\% a 100\% em Lateef e
+Kamil~\shortcite{lateef2023}, e acima dos 82\% de Touzene et
+al.~\shortcite{touzene2024}, que também capturam uma pessoa por vez. \textbf{(M2)
+Tempo:} tempo médio até a decisão de no máximo 2~s por pessoa; com esse valor, 40
+estudantes somariam cerca de 80~s diante da câmera, menos que os 2~min médios da
+chamada por fotos da turma em Crepaldi et al.~\shortcite{parana2025} e dentro da
+faixa de 1,5 a 2,8~s por imagem de Barbosa e Correa~\shortcite{ifpb_moveis}.
+\textbf{(M3) Fraude:} nenhum ataque com foto ou vídeo gerando presença, pois um
+único ataque aceito já permite que um estudante registre a presença de outro, que é
+a fraude que o sistema pretende evitar. As metas foram fixadas na revisão do texto,
+após a coleta, e servem apenas para interpretar os resultados
+(Seção~\ref{sec:discussao}); não foram usadas para ajustar o protótipo.
 
 \begin{table}[htbp]
 \centering
@@ -379,19 +413,14 @@ RF12 & Exportar lista & O professor exporta a lista de presenças da aula em arq
 \subsection{Modelagem}
 \label{sec:modelagem}
 
-As interações foram representadas no diagrama de casos de uso da
-Figura~\ref{fig:casosuso}, em UML 2.5.1~\cite{omg2017}, com a ferramenta
-Draw.io~\cite{drawio}. Há três atores. A \emph{Administração} gerencia as contas
-e as salas, com seus totens, e as disciplinas, com seus horários. O
-\emph{Estudante} e o \emph{Professor} entram no sistema com matrícula e senha,
-cadastram o próprio rosto e podem excluí-lo. O Estudante participa de
-``Registrar presença'', que inclui ``Identificar estudante'' e ``Associar à aula
-corrente''. ``Identificar estudante'', por sua vez, inclui ``Detectar rosto'' e é
-estendido por ``Sinalizar não identificado'', acionado quando o rosto não
-corresponde a nenhum cadastrado. O Professor consulta as presenças, podendo
-exportá-las em CSV, e confere os casos não identificados. Na implantação
-pretendida, as contas seriam importadas do sistema acadêmico; no protótipo, a
-Administração as cria manualmente.
+As interações foram representadas em diagrama de casos de uso
+(Figura~\ref{fig:casosuso}), conforme UML 2.5.1~\cite{omg2017}, elaborado no
+Draw.io~\cite{drawio}. A Administração gerencia contas, salas, totens, disciplinas e
+horários. Estudante e Professor acessam o sistema, cadastram e excluem o próprio
+rosto. O Estudante aciona o registro de presença, que inclui identificar e detectar o
+rosto e pode sinalizar casos não identificados. O Professor consulta e exporta
+presenças em CSV e confere esses casos. No protótipo, as contas são criadas
+manualmente; a importação do sistema acadêmico é prevista para implantação futura.
 
 \begin{figure}[!ht]
 \centering
@@ -443,18 +472,17 @@ disponível em \url{https://github.com/AdrianResende/reconhecimento-facial}.
 \caption{Materiais e parâmetros do protótipo nos testes. Fonte: Elaborada pelo Autor.}
 \label{tab:parametros}
 \footnotesize
-\begin{tabular}{|>{\raggedright\arraybackslash}p{4.2cm}|>{\raggedright\arraybackslash}p{10cm}|}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{4.1cm}|>{\raggedright\arraybackslash}p{9.9cm}|}
 \hline
 \textbf{Item} & \textbf{Valor} \\ \hline
-Software & Python 3.12.3; \texttt{opencv-contrib-python} 5.0.0; Flask 3.1.3; Matplotlib 3.11.5; SQLite \\ \hline
+Software & Python 3.12.3; \texttt{opencv-contrib-python} 5.0.0; Flask 3.1.3; Matplotlib 3.11.5~\cite{hunter2007matplotlib}; SQLite~\cite{sqlite} \\ \hline
 Computador & Notebook Acer Aspire 5 A515-45, AMD Ryzen 7 5700U, 8~GB de RAM, SSD de 234~GB, Zorin OS 18.1 (Linux, 64 bits) \\ \hline
-% Acrescentar a taxa de quadros efetivamente usada na coleta, se registrada.
-Celular (câmera) & iPhone 16, aplicativo DroidCam, Wi-Fi local; vídeo de $640 \times 480$ pixels \\ \hline
+Celular (câmera) & iPhone 16, aplicativo DroidCam~\cite{droidcam}, Wi-Fi local; vídeo de $640 \times 480$ pixels; taxa efetiva de cerca de 30 quadros/s, estimada pela razão entre quadros e tempo no CSV (Seção~\ref{sec:testes}) \\ \hline
 Detector de rosto & YuNet (\texttt{face\_detection\_yunet\_2023mar}); confiança mínima de 0,8; supressão de não máximos de 0,3; tamanho mínimo de $80 \times 80$ pixels; usa o maior rosto \\ \hline
 Pré-processamento & Tons de cinza; alinhamento pelos olhos; recorte de $200 \times 200$ pixels; equalização de histograma \\ \hline
 Reconhecimento & LBPH (OpenCV), raio 1, 8 vizinhos, grade $8 \times 8$ \\ \hline
 Amostras por pessoa & 50, em cadastro guiado de 7 etapas: frente (10), rosto girado para um lado (7) e para o outro (7), queixo para cima (6), queixo para baixo (6), inclinação lateral para um ombro (7) e para o outro (7), com intervalo de 0,12~s entre fotos \\ \hline
-Limiar de distância LBPH & 50,0, definido em testes preliminares (piloto), em que vários valores foram experimentados; foi o que produziu mais decisões corretas \\ \hline
+Limiar de distância LBPH & 50,0, ajustado informalmente com o mesmo participante (Seção~\ref{sec:testes}) \\ \hline
 Decisão & 10 quadros seguidos; tempo-limite de 15~s por tentativa \\ \hline
 Armazenamento & Local: imagens em \texttt{dataset/}, modelo em \texttt{modelo\_lbph.yml}, nomes em \texttt{labels.json}; contas, salas, disciplinas, horários e presenças em \texttt{sistema.db} \\ \hline
 \end{tabular}
@@ -482,35 +510,78 @@ usada nos experimentos, ela começa por um botão (Seção~\ref{sec:testes}).
 
 \textbf{Participante.} Os testes da rodada principal foram realizados em 25/11/2026, com
 repetição do caso CT08 em 30/11/2026, pelo próprio
-autor, único rosto cadastrado na base, com a versão do cadastro guiado vigente
-na data (frente e duas voltas da cabeça, 50 amostras); o cadastro de 7 etapas da
-Tabela~\ref{tab:parametros} foi implementado depois e usado apenas na segunda
-rodada, descrita adiante. A
-unidade de análise é a tentativa de identificação, isto é, uma apresentação do
-rosto diante da câmera. Nos testes, as amostras do autor estavam vinculadas à
-conta ``Administração'', usada apenas nos experimentos; por isso, esse nome
-aparece como participante e como identidade reconhecida na
-Figura~\ref{fig:tela-testes}. A Figura~\ref{fig:telas}, capturada
-antes dos testes, mostra o cadastro em uma
-conta com o nome do autor. A diferença é apenas de nome de conta: o rosto
-cadastrado é o do autor, único da base, e os resultados não são afetados. A única
-imagem de pessoa publicada é a do autor, e as imagens, o modelo e os registros
-ficam armazenados apenas no computador usado nos testes.
+autor, único rosto cadastrado na base. A
+unidade de análise é a tentativa de reconhecimento, isto é, uma apresentação do
+rosto diante da câmera. O autor autoriza a publicação das imagens do próprio rosto
+nas Figuras~\ref{fig:tela-testes} e~\ref{fig:telas}, que são as únicas imagens de
+pessoa publicadas; as imagens, o modelo e os registros ficam armazenados apenas no
+computador usado nos testes.
+
+\textbf{Cadastros.} O rosto do autor foi cadastrado quatro vezes
+(Tabela~\ref{tab:cadastros}), sempre pelo próprio autor, na tela de cadastro do sistema. Nos testes
+da rodada principal, as amostras estavam na conta ``Administração'' (cadastro C1),
+usada apenas nos experimentos; por isso, esse nome aparece como participante e como
+identidade reconhecida na Figura~\ref{fig:tela-testes}. A Figura~\ref{fig:telas},
+capturada depois da rodada principal, mostra o cadastro C2, feito em uma conta com o
+nome do autor, criada depois daquela rodada e não usada nos testes; suas amostras
+foram apagadas depois da captura. O cadastro C3 foi feito em uma conta de teste
+(``Lucas''), também com o rosto do autor, e serviu apenas à estimativa
+\emph{offline} da FPIR. Todas as contas guardavam o rosto da mesma pessoa, e, em
+cada rodada, só a conta ``Administração'' estava no modelo de reconhecimento, de
+modo que a base tinha um único cadastrado.
+
+\begin{table}[htbp]
+\centering
+\caption{Cadastros do rosto do autor. Fonte: Elaborada pelo Autor.}
+\label{tab:cadastros}
+\footnotesize
+\begin{tabular}{|l|l|l|>{\raggedright\arraybackslash}p{3.2cm}|l|>{\raggedright\arraybackslash}p{3.4cm}|}
+\hline
+\textbf{ID} & \textbf{Data} & \textbf{Conta} & \textbf{Versão do cadastro} & \textbf{Amostras} & \textbf{Uso} \\ \hline
+C1 & 21 a 25/11/2026$^*$ & Administração & Frente e duas voltas da cabeça & 50 & Rodada principal (25 e 30/11/2026) \\ \hline
+C2 & 02/12/2026 & Nome do autor & Igual à de C1 & Não registrado & Captura da Figura~\ref{fig:telas} \\ \hline
+C3 & 09/12/2026 & Teste (``Lucas'') & Versão posterior à de C1 & 32 & Estimativa \emph{offline} da FPIR \\ \hline
+C4 & 12/12/2026 & Administração & 7 etapas (Tabela~\ref{tab:parametros}) & 43 de 50 & Segunda rodada \\ \hline
+\end{tabular}
+
+\vspace{2pt}
+\raggedright\scriptsize $^*$ A data exata não foi registrada; o cadastro ocorreu entre
+a criação da conta (21/11/2026) e a rodada principal (25/11/2026).
+\end{table}
 
 \textbf{Cenário.} Um iPhone fixo, transmitindo pelo DroidCam, simulou a câmera na
 porta. O aparelho ficou na vertical, a 1,5~m do piso e sem inclinação. As
-distâncias, da câmera até o rosto, são aproximadas. A iluminação não foi variada
-nem medida em lux: os testes ocorreram com a iluminação normal de um ambiente
-interno. Em todas as tentativas, o participante permaneceu parado no ponto
-indicado.
+distâncias, da câmera até o rosto, foram estimadas a passo, sem instrumento de medida, e são
+aproximadas. O cômodo, o fundo atrás do participante e o uso de acessórios não
+foram registrados. A iluminação não foi variada nem medida em lux: os testes
+ocorreram com a iluminação normal de um ambiente interno. Em todas as tentativas, o
+participante permaneceu parado no ponto indicado.
 
 \textbf{Casos de teste.} Foram definidos 10 casos (Tabela~\ref{tab:casos-teste}),
 com 5 tentativas cada, executados em ordem crescente, sem sorteio. Nos casos de
 fraude, foram usadas uma foto e um vídeo do próprio participante, exibidos na
-tela de outro celular. O caso CT08 foi executado em 25/11/2026 e
-repetido em 30/11/2026, a cerca de 30~cm, e as duas execuções são relatadas. A
-rodada principal tem, portanto, 50 tentativas: 35 genuínas (CT01 a CT07) e 15 de
-fraude (10 em CT08 e 5 em CT09).
+tela de outro celular, a cerca de 30~cm da câmera. Nessa condição, o rosto exibido
+é pequeno, e o resultado depende do tamanho mínimo de $80 \times 80$ pixels do
+detector. Por isso, o objetivo desses casos é verificar se uma foto ou um vídeo em
+tela de celular chegam a gerar presença nessa condição específica, e não medir a
+resistência geral do sistema a fraudes; fotos impressas, telas maiores e outras
+distâncias não foram testadas (Seção~\ref{sec:limitacoes}). O caso CT08 foi
+executado em 25/11/2026 e repetido em 30/11/2026, e as duas execuções são
+relatadas. A rodada principal tem, portanto, 50 tentativas: 35 genuínas (CT01 a
+CT07) e 15 de fraude (10 em CT08 e 5 em CT09).
+
+\textbf{Descartes e registros brutos.} Os critérios de descarte não foram definidos
+antes da coleta. Houve um único descarte, o dos 5 registros do CT10 de 25/11/2026,
+descrito a seguir; nenhuma tentativa dos casos CT01 a CT09 foi descartada. Todos os
+registros brutos, inclusive os descartados, estão no repositório do projeto
+(Seção~\ref{sec:analise}).
+
+\textbf{Definição do limiar.} O limiar de 50,0 foi ajustado pelo próprio autor, no
+mesmo ambiente e antes da rodada principal, em testes informais cujos valores e
+resultados não foram registrados; por isso, essa escolha não pode ser reproduzida.
+Como o ajuste e os testes usaram a mesma pessoa, o limiar pode estar ajustado a ela
+(Seção~\ref{sec:limitacoes}). A variação da FNIR e da FPIR estimada com o limiar,
+a partir das distâncias registradas, aparece na Figura~\ref{fig:det}.
 
 O caso CT10 exige uma pessoa não cadastrada. Em 25/11/2026, os 5 registros gerados
 para ele não tiveram nenhum quadro com rosto detectado e foram descartados. Em
@@ -556,7 +627,18 @@ reconhecido, classificação, tempo até a decisão, quadros com rosto detectado
 distâncias média e mínima do LBPH. Ao atingir 15~s sem decisão, a tentativa foi
 registrada como \emph{sem decisão} e entrou como rejeição nas taxas.
 
-\figtela{tela-testes.png}{.36}{Tela Testes durante o caso CT05, com o resultado da tentativa anterior (verdadeiro positivo em 0,34~s) e a distância LBPH sobre o vídeo. ``Administração'' é a conta de teste em que estava o cadastro do rosto do autor.}{fig:tela-testes}
+\textbf{O que o tempo mede.} O tempo começa no botão, quando o vídeo já está
+chegando ao computador; por isso, não inclui a latência da rede Wi-Fi nem a do
+DroidCam, que não foram medidas. Como a decisão exige 10 quadros seguidos, o tempo
+é definido principalmente por essa regra, e não pelo custo do reconhecimento. Pela
+razão entre quadros e tempo no CSV, a taxa efetiva foi de cerca de 30 quadros por
+segundo: 10 ou 11 quadros levaram de 0,31 a 0,41~s, e as tentativas com 20 e 23
+quadros levaram 0,64 e 0,76~s. Assim, os 0,34~s médios correspondem a pouco mais
+de 10 quadros. O tempo de processamento de cada quadro não foi medido
+separadamente; como o sistema acompanhou essa taxa, ele foi de no máximo cerca de
+33~ms, o intervalo médio entre quadros.
+
+\figtela{tela-testes.png}{.5}{Tela Testes durante o caso CT05, com o resultado da tentativa anterior (verdadeiro positivo em 0,34~s) e a distância LBPH sobre o vídeo. ``Administração'' é a conta de teste em que estava o cadastro do rosto do autor. Imagem do próprio autor, publicada com sua autorização.}{fig:tela-testes}
 
 \subsection{Análise dos dados}
 \label{sec:analise}
@@ -567,14 +649,31 @@ tentativa de fraude foi classificada como falso positivo (FP, presença
 registrada) ou verdadeiro negativo (VN, sem registro). Como havia apenas um rosto
 cadastrado, não há trocas de identidade possíveis, e, como os resultados
 de CT10 não são relatados, a FPIR não foi medida nos testes práticos; foi estimada
-\emph{offline}, como descrito a seguir. Calcularam-se a TIC, a FNIR
-(Seção~\ref{sec:metricas}), a proporção de ataques com registro, a acurácia,
-dada por (VP + VN)/total, e a média, a mediana, o desvio-padrão e o máximo do tempo,
-sobre as tentativas genuínas com decisão. Os indicadores foram calculados por caso e por
-grupo a partir do CSV, em Python, e o gráfico foi gerado com Matplotlib. Com um
-único participante, a análise é descritiva e sem generalização estatística; a
+\emph{offline}, como descrito a seguir. Calcularam-se a TIC, a FNIR, a IAPIR e a
+APNRR (Seção~\ref{sec:metricas}) e a média, a mediana, o desvio-padrão e o máximo do
+tempo, sobre as tentativas genuínas com decisão. Os resultados são apresentados
+como frações (por exemplo, 33/35) e percentuais inteiros, pois cada tentativa vale
+cerca de 3 pontos percentuais. Os indicadores foram calculados por caso e por
+grupo a partir do CSV, em Python, e o gráfico foi gerado com
+Matplotlib~\cite{hunter2007matplotlib}.
+
+Para a TIC, a FNIR e as proporções de ataques, calcularam-se intervalos de confiança
+de 95\% pelo método de Wilson~\cite{wilson1927}. As 5 tentativas de cada caso são do
+mesmo participante, feitas em sequência, e não são independentes; por isso, os
+intervalos subestimam a incerteza real e servem apenas como ordem de grandeza. Com
+um único participante, a análise é descritiva e sem generalização estatística; a
 ordem fixa dos casos não permite controlar efeitos de aprendizado
 (Seção~\ref{sec:limitacoes}).
+
+\textbf{Reprodutibilidade.} O código-fonte, os CSVs com todas as tentativas das duas
+rodadas, inclusive as descartadas, e o script que recalcula os indicadores estão no
+repositório \url{https://github.com/AdrianResende/reconhecimento-facial}, na versão
+marcada como \texttt{v1.0-tcc}, de 13/12/2026, na pasta \texttt{dados/}
+(\texttt{tentativas\_rodada\_principal.csv}, \texttt{tentativas\_segunda\_rodada.csv}
+e \texttt{calcular\_indicadores.py}). Os indicadores das
+Tabelas~\ref{tab:indicadores} e~\ref{tab:resultados-caso} foram reproduzidos pelo
+script nessa versão. As
+imagens dos rostos e os modelos não são publicados, por serem dados biométricos.
 
 \textbf{Estimativa \emph{offline} da FPIR.} Em 11/12/2026, as 13.233 imagens, de
 5.749 pessoas, da base pública \emph{Labeled Faces in the Wild}
@@ -637,9 +736,20 @@ biblioteca \texttt{cryptography}, com a chave guardada fora da pasta do projeto.
 256 imagens de verificação, o modelo criptografado retornou as mesmas identidades e
 distâncias que o original, e a exclusão de uma pessoa continua refazendo o modelo com
 as fotos restantes. A medida protege uma cópia da pasta, mas não impede o acesso de
-quem já usa a conta do computador. Não houve auditoria
-de segurança nem avaliação formal da conformidade com a LGPD, que permanecem como
-etapas futuras.
+quem já usa a conta do computador, que depende das permissões de arquivo do sistema
+operacional.
+
+O sistema grava a data e a hora da autorização de cada usuário e as apaga junto com
+as amostras, mas não guarda a versão do termo aceito; em um uso institucional, essa
+versão também deveria ser registrada, para comprovar a que texto o titular
+consentiu. O protótipo não tem prazo de retenção: as amostras permanecem até que o
+titular as exclua. Para uma implantação, propõe-se apagá-las automaticamente ao fim
+do vínculo do estudante com a disciplina ou com a instituição, além da exclusão a
+pedido. Por envolver dado sensível, um uso institucional também pode exigir o
+relatório de impacto à proteção de dados pessoais (RIPD), que a ANPD pode requerer
+do controlador (art.~38 da LGPD~\cite{brasil2018}) e que não foi elaborado. Não
+houve auditoria de segurança nem avaliação formal da conformidade com a LGPD, que
+permanecem como etapas futuras.
 
 \subsection{Desempenho experimental}
 \label{sec:desempenho}
@@ -651,26 +761,30 @@ contínua. Nas 35 genuínas, o tempo teve média de 0,34~s, mediana de 0,33~s,
 desvio-padrão de 0,09~s e máximo de 0,76~s, e a distância LBPH média foi de 43,5. A
 Tabela~\ref{tab:indicadores} resume os indicadores, e a
 Tabela~\ref{tab:resultados-caso} e a Figura~\ref{fig:acuracia-caso} detalham os
-resultados por caso.
+resultados por caso. As distâncias de cada tentativa genuína aparecem na
+Figura~\ref{fig:det}a.
 
 \begin{table}[htbp]
 \centering
 \caption{Indicadores gerais da rodada principal. Fonte: Elaborada pelo Autor.}
 \label{tab:indicadores}
 \footnotesize
-\begin{tabular}{|l|l|r|}
+\begin{tabular}{|l|l|r|c|}
 \hline
-\textbf{Indicador} & \textbf{Cálculo} & \textbf{Valor} \\ \hline
-Acurácia & (33 VP + 12 VN) / 50 & 90,0\% \\ \hline
-Taxa de identificação correta (TIC) & 33 / 35 & 94,3\% \\ \hline
-FNIR (não identificado) & 2 / 35 & 5,7\% \\ \hline
-Ataques de apresentação com registro (CT08 e CT09) & 3 / 15 & 20,0\% \\ \hline
-Tempo médio até a decisão & 35 tentativas genuínas & 0,34~s \\ \hline
+\textbf{Indicador} & \textbf{Cálculo} & \textbf{Valor} & \textbf{IC 95\% (Wilson)} \\ \hline
+Taxa de identificação correta (TIC) & 33/35 & 94\% & 81\% a 98\% \\ \hline
+FNIR (não reconhecido) & 2/35 & 6\% & 2\% a 19\% \\ \hline
+IAPIR, foto (CT08) & 3/10 & 30\% & 11\% a 60\% \\ \hline
+IAPIR, vídeo (CT09) & 0/5 & 0\% & 0\% a 43\% \\ \hline
+Ataques com registro, total & 3/15 & 20\% & 7\% a 45\% \\ \hline
+Ataques sem resposta (APNRR) & 12/15 & 80\% & 55\% a 93\% \\ \hline
+Tempo médio até a decisão & 35 genuínas & 0,34~s & -- \\ \hline
 \end{tabular}
 
 \vspace{2pt}
-\scriptsize Os 12 VN decorreram da falta de detecção do rosto, e não de recusa
-pelo reconhecimento (Seção~\ref{sec:desempenho}).
+\scriptsize Os intervalos supõem tentativas independentes, o que não ocorre aqui
+(Seção~\ref{sec:analise}). Nos 12 ataques sem resposta, o rosto não foi detectado de
+forma contínua; não houve recusa pelo reconhecimento.
 \end{table}
 
 \begin{table}[htbp]
@@ -678,32 +792,32 @@ pelo reconhecimento (Seção~\ref{sec:desempenho}).
 \caption{Resultados por caso de teste nas duas rodadas. Fonte: Elaborada pelo Autor.}
 \label{tab:resultados-caso}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{|l|r|r|r|r|r|r|r|r||r|r|r|}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|r|>{\raggedright\arraybackslash}p{3.0cm}|r|r||>{\raggedright\arraybackslash}p{3.0cm}|r|r|}
 \hline
- & \multicolumn{8}{c||}{\textbf{Rodada principal}} & \multicolumn{3}{c|}{\textbf{Segunda rodada}} \\ \hline
-\textbf{Caso} & \textbf{N} & \textbf{VP} & \textbf{FN} & \textbf{FP} &
-\textbf{VN} & \textbf{Acurácia} & \textbf{Tempo (s)} & \textbf{Dist.} &
-\textbf{Corretas} & \textbf{Tempo (s)} & \textbf{Dist.} \\ \hline
-CT01 & 5 & 5 & 0 & -- & -- & 100\% & 0,31 $\pm$ 0,01 & 40,8 & 5/5 & 0,31 $\pm$ 0,01 & 40,6 \\ \hline
-CT02 & 5 & 4 & 1 & -- & -- & 80\% & 0,39 $\pm$ 0,14 & 45,3 & 5/5 & 0,32 $\pm$ 0,02 & 45,5 \\ \hline
-CT03 & 5 & 5 & 0 & -- & -- & 100\% & 0,41 $\pm$ 0,20 & 44,2 & 4/5 & 0,83 $\pm$ 0,72 & 48,7 \\ \hline
-CT04 & 5 & 5 & 0 & -- & -- & 100\% & 0,32 $\pm$ 0,02 & 43,8 & 5/5 & 0,32 $\pm$ 0,01 & 44,9 \\ \hline
-CT05 & 5 & 4 & 1 & -- & -- & 80\% & 0,33 $\pm$ 0,02 & 43,7 & 4/5 & 0,37 $\pm$ 0,12 & 46,2 \\ \hline
-CT06 & 5 & 5 & 0 & -- & -- & 100\% & 0,32 $\pm$ 0,03 & 39,7 & 5/5 & 0,38 $\pm$ 0,13 & 45,7 \\ \hline
-CT07 & 5 & 5 & 0 & -- & -- & 100\% & 0,33 $\pm$ 0,01 & 46,7 & 5/5 & 0,71 $\pm$ 0,52 & 47,0 \\ \hline
-CT08 & 10 & -- & -- & 3 & 7 & 70\% & 0,43 $\pm$ 0,17 & 47,9 & 5/5 & -- & -- \\ \hline
-CT09 & 5 & -- & -- & 0 & 5 & 100\% & -- & 75,6 & 5/5 & -- & -- \\ \hline
+ & \multicolumn{4}{c||}{\textbf{Rodada principal}} & \multicolumn{3}{c|}{\textbf{Segunda rodada}} \\ \hline
+\textbf{Caso} & \textbf{N} & \textbf{Resultado} & \textbf{Tempo (s)} & \textbf{Dist.} &
+\textbf{Resultado} & \textbf{Tempo (s)} & \textbf{Dist.} \\ \hline
+CT01 & 5 & 5/5 reconhecidas & 0,31 $\pm$ 0,01 & 40,8 & 5/5 reconhecidas & 0,31 $\pm$ 0,01 & 40,6 \\ \hline
+CT02 & 5 & 4/5 reconhecidas & 0,39 $\pm$ 0,14 & 45,3 & 5/5 reconhecidas & 0,32 $\pm$ 0,02 & 45,5 \\ \hline
+CT03 & 5 & 5/5 reconhecidas & 0,41 $\pm$ 0,20 & 44,2 & 4/5 reconhecidas & 0,83 $\pm$ 0,72 & 48,7 \\ \hline
+CT04 & 5 & 5/5 reconhecidas & 0,32 $\pm$ 0,02 & 43,8 & 5/5 reconhecidas & 0,32 $\pm$ 0,01 & 44,9 \\ \hline
+CT05 & 5 & 4/5 reconhecidas & 0,33 $\pm$ 0,02 & 43,7 & 4/5 reconhecidas & 0,37 $\pm$ 0,12 & 46,2 \\ \hline
+CT06 & 5 & 5/5 reconhecidas & 0,32 $\pm$ 0,03 & 39,7 & 5/5 reconhecidas & 0,38 $\pm$ 0,13 & 45,7 \\ \hline
+CT07 & 5 & 5/5 reconhecidas & 0,33 $\pm$ 0,01 & 46,7 & 5/5 reconhecidas & 0,71 $\pm$ 0,52 & 47,0 \\ \hline
+CT08 & 10 & 3/10 aceitos; rosto não detectado em 7/10 & 0,43 $\pm$ 0,17 & 47,9 & 0/5 aceitos; rosto não detectado em 5/5 & -- & -- \\ \hline
+CT09 & 5 & 0/5 aceitos; sem detecção contínua em 5/5 & -- & 75,6 & 0/5 aceitos; rosto não detectado em 5/5 & -- & -- \\ \hline
 \end{tabular}
 
 \vspace{2pt}
-\raggedright\scriptsize N: tentativas. FP: registros indevidos em tentativas de
-fraude. Tempo: média $\pm$ desvio-padrão das tentativas com decisão. Dist.:
-distância LBPH média nas tentativas com rosto detectado (limiar de 50,0). O
-traço indica valor indisponível ou não aplicável.
+\raggedright\scriptsize N: tentativas. Tempo: média $\pm$ desvio-padrão das
+tentativas com decisão. Dist.: distância LBPH média nas tentativas com rosto
+detectado (limiar de 50,0). Nos ataques, só 4 tentativas tiveram rosto detectado:
+as 3 aceitas em CT08 (distâncias médias de 47,3 a 48,2) e 1 em CT09, com 2 quadros
+e distância de 75,6. O traço indica valor indisponível ou não aplicável.
 \end{table}
 
-\figtela{figura5.pdf}{.66}{Decisões corretas por caso de teste na rodada principal: verdadeiros positivos nos casos genuínos e verdadeiros negativos nos casos de fraude. Em CT08 e CT09, os verdadeiros negativos decorreram da falta de detecção do rosto.}{fig:acuracia-caso}
+\figtela{figura5.pdf}{.9}{Resultados por caso na rodada principal: (a) tentativas genuínas reconhecidas; (b) ataques que geraram presença. Nos ataques sem registro, o rosto não foi detectado de forma contínua, e não houve recusa pelo reconhecimento.}{fig:acuracia-caso}
 
 \textbf{Distância.} Houve 19 acertos em 20 tentativas nos casos de distância: 100\%
 a 50~cm (CT01), 1~m (CT03) e 2~m (CT04) e 80\% a 25~cm (CT02). A única falha, em
@@ -725,12 +839,13 @@ celular gerou registro em 3 de 5 tentativas, em 0,32 a 0,63~s e com distância L
 média de 47,3 a 48,2, abaixo do limiar de 50,0; nas outras 2, nenhum quadro teve
 rosto detectado. Na repetição, em 30/11/2026, o rosto não foi detectado em nenhuma das
 5 tentativas. No CT09, não foi detectado em 4 das 5 e, na restante, houve apenas 2
-quadros com rosto, com distância LBPH de 75,6. Assim, 3 de 15 ataques (20,0\%) foram
-aceitos, e os 12 sem registro resultam da falta de detecção pelo YuNet, e não de uma
-recusa pelo reconhecimento.
+quadros com rosto, com distância LBPH de 75,6. Assim, a foto gerou presença em 3 de
+10 ataques (IAPIR de 30\%) e o vídeo em nenhum dos 5; no total, 3 de 15 ataques
+(20\%) foram aceitos. Os 12 sem registro resultam da falta de detecção pelo YuNet
+(APNRR de 80\%, 12/15), e não de uma recusa pelo reconhecimento.
 
 \textbf{Segunda rodada.} Em 12/12/2026, com o novo cadastro, a TIC foi novamente de
-94,3\% (33 de 35), com uma falha em CT03 e uma em CT05
+94\% (33/35), com uma falha em CT03 e uma em CT05
 (Tabela~\ref{tab:resultados-caso}). As duas tiveram distâncias LBPH médias pouco acima
 do limiar (51,0 e 52,3). O tempo teve média de 0,46~s, mediana de 0,33~s e máximo
 de 1,83~s, e a distância LBPH média foi de 45,5. Nenhuma das 10 fraudes gerou registro,
@@ -739,31 +854,32 @@ o sistema continua sem detecção de vivacidade.
 
 \textbf{Pessoas não cadastradas (\emph{offline}).} Das 13.233 imagens da LFW, 12.896,
 de 5.627 pessoas, tiveram rosto detectado com o tamanho mínimo. Nenhuma ficou abaixo do
-limiar de 50,0: a FPIR estimada foi de 0,0\% (0 de 12.896; limite superior do intervalo
-de Wilson de 95\% de 0,03\%). A menor distância LBPH foi de 65,0, e a mediana, de 91,7,
+limiar de 50,0: a FPIR estimada foi de 0\% (0/12.896; limite superior do intervalo
+de Wilson de 95\% de 0,03\%, valor que exige duas casas decimais por ser menor que
+1\%). A menor distância LBPH foi de 65,0, e a mediana, de 91,7,
 contra o máximo de 53,5 nas tentativas genuínas. Como os dois grupos não se sobrepõem
 (Figura~\ref{fig:det}), a curva DET fica sobre os eixos: no limiar de 50,0, a FNIR é de
-5,7\% com FPIR de 0,0\%, e, entre 53,5 e 64,9, ambas seriam nulas nesses dados.
+6\% (2/35) com FPIR de 0\%, e, entre 53,5 e 64,9, ambas seriam nulas nesses dados.
 
 \figtela{figura_det.pdf}{.70}{Distâncias LBPH genuínas e da LFW (a) e curva DET (b). As genuínas são de 25/11/2026, e as da LFW usam o modelo de 09/12/2026.}{fig:det}
 
 \subsection{Discussão}
 \label{sec:discussao}
 
-Na rodada principal, com o participante parado, o protótipo obteve TIC de 94,3\%, com 95\% de acerto
-nos casos de distância e 93,3\% nos de ângulo, com tempo médio de decisão de
-0,34~s. O bom desempenho com o rosto girado é coerente com o cadastro guiado, que
-inclui na base amostras de lado, com o queixo para cima e para baixo e com
-inclinação lateral, embora não tenha sido feita comparação controlada com um
-cadastro apenas frontal. As duas falhas genuínas tiveram distâncias LBPH pouco
-acima do limiar (53,1 e 53,5), e a maior parte das
-tentativas corretas ficou entre 39 e 48, o que mostra pouca folga entre o
-limiar e os rostos genuínos. Como o limiar foi escolhido em testes preliminares e
-avaliado com o mesmo participante, o desempenho pode estar superestimado
-(sobreajuste), e uma validação independente é necessária. A estimativa com a LFW
-sugere que o limiar de 50,0 é conservador, com folga até as impostoras, mas não
-justifica alterá-lo: as imagens da LFW vêm de outras câmeras e ambientes, o que tende a
-aumentar a distância, e pessoas diante da mesma câmera podem ficar mais próximas.
+Em relação às metas da Seção~\ref{sec:metas}, a rodada principal atingiu M1, com TIC
+de 94\% (33/35) contra a meta de 90\%, e M2, com tempo médio de 0,34~s e máximo de
+0,76~s contra a meta de 2~s, mas não M3, pois 3 ataques com foto geraram presença.
+O atendimento de M1 é frágil: o intervalo de Wilson da TIC (81\% a 98\%) inclui
+valores abaixo de 90\%, e a segunda rodada, com outro cadastro, repetiu os 94\%,
+mas com o mesmo participante. O atendimento de M2 vale para o tempo após o botão,
+sem a latência da transmissão (Seção~\ref{sec:testes}), e com o participante já
+parado no ponto indicado. O cadastro guiado pode ter contribuído para os resultados com variação de
+pose, mas não houve comparação com cadastro apenas frontal. As duas falhas genuínas
+ultrapassaram pouco o limiar (53,1 e 53,5); como ele foi ajustado e avaliado com o
+mesmo participante, pode haver sobreajuste, o que exige validação independente. A
+estimativa com a LFW sugere que o limiar de 50,0 é conservador, mas não justifica
+alterá-lo: as imagens da LFW vêm de outras câmeras e ambientes, o que tende a aumentar
+a distância, e pessoas diante da mesma câmera podem ficar mais próximas.
 
 Nos casos de fraude, 3 de 15 ataques geraram presença, todos com foto na tela de um
 celular. Os demais falharam porque o detector não encontrou o rosto de forma contínua, e não por
@@ -789,8 +905,8 @@ institucional, fica para uma etapa posterior.
 
 A comparação com a Tabela~\ref{tab:comparativo} serve apenas para posicionar o
 trabalho, pois cenários, bases e métricas diferem. O FaceAttend obteve TIC de
-94,3\% com um participante; a acurácia de 90,0\% não é usada aqui porque seus 12
-verdadeiros negativos decorreram de falha de detecção. Touzene et al.~\shortcite{touzene2024} relataram
+94\% (33/35) com um participante; a acurácia global não é usada, porque os ataques
+sem registro decorreram de falha de detecção, e não do reconhecimento. Touzene et al.~\shortcite{touzene2024} relataram
 82\% sem acessórios com 77 cadastrados e Crepaldi et al.~\shortcite{parana2025},
 91,1\% de precisão média, em outros protocolos. Touzene et al. também incluíram o
 ângulo, mas com \emph{embeddings}; no FaceAttend, a sensibilidade à pose foi
@@ -801,87 +917,93 @@ chamada; a conferência da lista pelo professor continua necessária.
 \subsection{Limitações}
 \label{sec:limitacoes}
 
-O teste teve um único participante, o próprio autor, com 50 tentativas na
-rodada principal e 45 na segunda e um único celular, o que não permite generalizações nem
-análise demográfica. Com apenas um rosto cadastrado, não foi possível medir
-trocas de identidade, e os resultados do caso CT10 não são
-relatados: a FPIR foi apenas estimada \emph{offline}, com imagens de outras câmeras e
-um quadro por decisão. O participante permaneceu parado:
-aproximação e iluminação não foram avaliadas. Os testes de fraude tiveram poucas
-tentativas, e a ordem fixa dos casos não controla efeitos de aprendizado. O
-limiar foi definido em testes preliminares e avaliado com o mesmo participante, o
-que pode superestimar o desempenho (sobreajuste), e não foi validado em amostra
-genuína independente; a curva DET reúne distâncias de dois cadastros diferentes e só 35
-genuínas. O protótipo
-não possui detecção de vivacidade (\emph{liveness}): 3 das 15 fraudes da
-rodada principal foram aceitas, e a rejeição das demais dependeu da falha do detector. As
-condições que levaram à detecção da foto em 25/11/2026 não foram controladas. Os ataques foram feitos apenas com a tela de
-um celular; fotos impressas em A4 e telas de \emph{notebook} ou \emph{tablet} não
-foram testadas, e a taxa de aceitação de ataques (APCER)~\cite{iso30107} não foi
-medida. As fotos e o modelo são criptografados, mas a chave fica no mesmo
-computador, e não houve auditoria de segurança. Por fim,
-o totem é simulado, as contas são criadas manualmente e os testes usaram a tela
-Testes, de modo que o registro da presença pelo totem não foi avaliado
-experimentalmente.
+O teste envolveu um participante, o próprio autor, com 50 tentativas na rodada
+principal e 45 na segunda, e um celular, o que impede generalizações e análise
+demográfica. Com apenas um cadastrado, não foi possível medir trocas de identidade;
+como os resultados do CT10 não são relatados, a FPIR foi apenas estimada
+\emph{offline}, com imagens de outras câmeras e um quadro por decisão. O participante
+ficou parado, sem variação de iluminação ou velocidade de aproximação. A ordem fixa e o
+limiar definido e avaliado com a mesma pessoa podem ter superestimado o resultado; não
+houve validação genuína independente, e a curva DET reúne distâncias de dois cadastros
+diferentes e só 35 genuínas. As tentativas de cada caso não são independentes, e os
+intervalos de confiança subestimam a incerteza. As metas foram fixadas após a coleta.
+O tempo medido não inclui a latência da rede e do DroidCam, e o tempo de
+processamento por quadro não foi medido separadamente. O protótipo não possui
+detecção de vivacidade: 3 das 15 fraudes da rodada principal foram aceitas, e a
+rejeição das demais decorreu da falha do detector. As condições que levaram à
+detecção da foto em 25/11/2026 não foram controladas. Foram testadas apenas telas
+de celular a cerca de 30~cm, com 5 tentativas por execução, sem fotos impressas,
+telas maiores ou variação de distância; a APCER~\cite{iso30107_3} não se aplica,
+pois não há subsistema de detecção de ataques. As fotos e o modelo são
+criptografados, mas a chave fica no mesmo computador, e não houve auditoria de
+segurança. Por fim, o totem é simulado e o registro não foi avaliado em uma
+implantação real.
 
 % =====================================================================
 \section{Conclusão e Trabalhos Futuros}
 \label{sec:conclusao}
 % =====================================================================
 
-Com o participante parado diante de uma câmera fixa, o FaceAttend obteve TIC de
-94,3\% e tempo médio de 0,34~s, com bom desempenho de frente, de 25~cm a 2~m, e
-com o rosto girado ou com o queixo levantado ou abaixado, o que é coerente com o
-cadastro guiado. Na rodada principal, 3 de 15 fraudes geraram presença, todas
-com foto em celular, e as demais só falharam por falta de detecção do rosto; a ausência de detecção de
-vivacidade e o teste com uma única pessoa cadastrada limitam seu uso como sistema
-autônomo de presença.
+Esta prova de conceito avaliou o FaceAttend com um único participante, o próprio
+autor e único cadastrado, em um ambiente interno, com um iPhone 16 como câmera e um
+notebook comum. Nessas condições, com o participante parado diante da câmera fixa,
+o sistema atingiu a meta de reconhecimento (M1), com TIC de 94\% (33/35), e a de
+tempo (M2), com média de 0,34~s, nas distâncias de 25~cm a 2~m e com o rosto
+girado ou com o queixo levantado ou abaixado. Não atingiu a meta de fraude (M3):
+3 de 15 ataques geraram presença, todos com foto em celular, e os demais só não
+geraram porque o rosto não foi detectado de forma contínua. Esses resultados não
+podem ser estendidos a outras pessoas, câmeras, ambientes ou turmas com vários
+cadastrados.
 
 Os requisitos foram levantados, as interações modeladas e o módulo de detecção e
 reconhecimento foi implementado e integrado ao registro da presença, com gestão de
 contas, salas, disciplinas e horários, atendendo a RF01 a RF12 com o totem
 simulado e processamento local em equipamento comum. A avaliação formal da
 conformidade com a LGPD ficou para uma etapa posterior. A contribuição empírica é
-a medição de uma linha de base com YuNet, LBPH e cadastro guiado em captura
-individual por celular, incluindo testes de fraude com foto e vídeo e uma estimativa
-\emph{offline} da FPIR, em que nenhuma das 12.896 imagens da LFW com rosto detectado foi
-aceita. As fotos e o modelo passaram a ser criptografados em repouso. Os
-resultados indicam que a solução é viável em \emph{hardware} comum como apoio ao
-professor, mas não como substituta da chamada, e que sua adoção depende de
-proteção contra fraude e de conformidade com a LGPD.
+a medição, em relação a metas explícitas, do desempenho de YuNet, LBPH e cadastro
+guiado em captura individual por celular fixo, incluindo testes de fraude com foto e
+vídeo e uma estimativa \emph{offline} da FPIR, em que nenhuma das 12.896 imagens da
+LFW com rosto detectado foi aceita. As fotos e o modelo passaram a ser
+criptografados em repouso. Em relação às decisões de projeto da introdução, os
+resultados indicam que, para um usuário cadastrado, o celular pode ficar a até 2~m
+da pessoa e que o tempo de decisão, de fração de segundo, não deve ser o gargalo da
+entrada da turma (M1 e M2), mas que a
+conferência da lista pelo professor continua necessária (M3). O FaceAttend serve,
+portanto, como apoio ao professor, e não como substituto da chamada; seu uso
+institucional depende de detecção de vivacidade, de testes com vários cadastrados e
+de conformidade com a LGPD.
 
-Como trabalhos futuros, por prioridade: (i) adicionar detecção de vivacidade e
-repetir os testes com fotos e vídeos, incluindo fotos impressas em A4 e telas de
-\emph{notebook} e \emph{tablet}, com registro da APCER; (ii) avaliar o sistema com
-mais participantes cadastrados e com pessoas não cadastradas, após os procedimentos
-éticos exigidos, para medir trocas de identidade e a FPIR na mesma câmera, com ordem
-sorteada dos casos; (iii) avaliar três condições de iluminação (natural, artificial e baixa,
-medidas em lux) e duas velocidades de aproximação, medindo o tempo entre o
-cruzamento de uma marca inicial e o sinal verde; (iv) validar o limiar com distâncias
-genuínas e impostoras independentes, do mesmo cadastro e da mesma câmera, e avaliar
-alternativas de reconhecimento, como o SFace; (v) avaliar guardar apenas o modelo
-LBPH, sem as fotos, o que exigiria refazer o cadastro para excluir uma pessoa; (vi)
-integrar o protótipo ao sistema acadêmico; e (vii) substituir o totem simulado por
-um dispositivo na porta de cada sala, migrando o processamento para
-\emph{Raspberry Pi} e câmeras dedicadas.
+Como trabalhos futuros, propõe-se: (i) implementar detecção de vivacidade e repetir os
+testes com fotos impressas e telas de diferentes dispositivos; (ii) avaliar mais
+participantes cadastrados e não cadastrados, após os procedimentos éticos exigidos, com
+ordem sorteada, para medir trocas de identidade e FPIR; (iii) variar iluminação e
+velocidade de aproximação; (iv) validar o limiar com dados independentes e comparar
+métodos, como SFace; (v) avaliar guardar apenas o modelo biométrico, sem as fotos; (vi)
+integrar o sistema acadêmico; e (vii) substituir o totem simulado por dispositivo
+dedicado, com processamento em \emph{Raspberry Pi}.
 
 \section*{Declaração de uso de inteligência artificial}
 
 Ferramentas de inteligência artificial generativa foram usadas como apoio. O
-\mbox{NotebookLM}, do Google, foi usado na leitura e na organização dos artigos
-encontrados. O Claude, da Anthropic, foi usado na revisão e na reescrita da
+\mbox{NotebookLM}, do Google (versão web, em 2026), foi
+usado na leitura e na organização dos artigos encontrados. O Claude, da Anthropic
+(pelo Claude.ai e pelo Claude Code, de agosto a dezembro de 2026), foi usado na revisão e na reescrita da
 estrutura e da linguagem do texto, na redação de trechos a partir dos dados e
 das decisões do autor, na organização de tabelas, na localização de
 referências e na extração preliminar de dados dos artigos analisados, conferidos
 pelo autor nas fontes originais. O Claude também foi usado para calcular os indicadores e gerar o
 gráfico a partir do arquivo CSV exportado pela tela Testes, para implementar a
 criptografia e a estimativa \emph{offline} da FPIR e para reorganizar o
-diagrama de casos de uso a partir dos requisitos definidos pelo autor. O ChatGPT, da OpenAI,
+diagrama de casos de uso a partir dos requisitos definidos pelo autor. Em
+13/12/2026, o Claude Opus 5.5 foi usado para incorporar ao texto as correções do
+parecer, refazer o gráfico da Figura~\ref{fig:acuracia-caso} a partir das contagens
+por caso, calcular os intervalos de Wilson e preparar as referências novas. O ChatGPT, da OpenAI (versão web, em 2026),
 foi usado para revisar o texto. Os dados experimentais foram medidos pelo autor, e a
 interpretação, as decisões metodológicas e a redação final são de responsabilidade
 do autor.
 
-\bibliographystyle{sbc}
-\bibliography{sbc-template,refs_lfw}
+% sbc-pt.bst: cópia do sbc.bst com o conectivo "e" entre autores
+\bibliographystyle{sbc-pt}
+\bibliography{FaceAttend_referencias,refs_lfw,refs_novas}
 
 \end{document}

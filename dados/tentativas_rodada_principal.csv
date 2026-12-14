@@ -1,0 +1,56 @@
+data;caso;grupo;participante;tentativa;esperado;decisao;nome_reconhecido;classificacao;tempo;frames_com_rosto;confianca_media;confianca_min;descartado
+2026-11-25 13:59:11;CT01;Distância;Administração;1;liberado;liberado;Administração;VP;0.31;10;40.5;38.7;0
+2026-11-25 13:59:13;CT01;Distância;Administração;2;liberado;liberado;Administração;VP;0.31;10;39.7;38.0;0
+2026-11-25 13:59:15;CT01;Distância;Administração;3;liberado;liberado;Administração;VP;0.33;11;42.9;41.8;0
+2026-11-25 13:59:16;CT01;Distância;Administração;4;liberado;liberado;Administração;VP;0.3;10;40.1;38.7;0
+2026-11-25 13:59:17;CT01;Distância;Administração;5;liberado;liberado;Administração;VP;0.32;11;40.9;39.9;0
+2026-11-25 13:59:18;CT02;Distância;Administração;1;liberado;liberado;Administração;VP;0.32;11;36.7;35.8;0
+2026-11-25 13:59:20;CT02;Distância;Administração;2;liberado;negado;;FN;0.33;10;53.1;50.7;0
+2026-11-25 13:59:27;CT02;Distância;Administração;3;liberado;liberado;Administração;VP;0.64;20;47.4;39.7;0
+2026-11-25 13:59:28;CT02;Distância;Administração;4;liberado;liberado;Administração;VP;0.33;10;44.4;42.9;0
+2026-11-25 13:59:29;CT02;Distância;Administração;5;liberado;liberado;Administração;VP;0.32;10;44.9;42.2;0
+2026-11-25 13:59:31;CT03;Distância;Administração;1;liberado;liberado;Administração;VP;0.31;10;43.3;41.2;0
+2026-11-25 13:59:35;CT03;Distância;Administração;2;liberado;liberado;Administração;VP;0.3;10;43.7;41.8;0
+2026-11-25 13:59:37;CT03;Distância;Administração;3;liberado;liberado;Administração;VP;0.76;23;44.5;41.6;0
+2026-11-25 13:59:38;CT03;Distância;Administração;4;liberado;liberado;Administração;VP;0.34;10;45.6;44.4;0
+2026-11-25 13:59:39;CT03;Distância;Administração;5;liberado;liberado;Administração;VP;0.33;11;44.0;42.5;0
+2026-11-25 13:59:42;CT04;Distância;Administração;1;liberado;liberado;Administração;VP;0.3;10;44.8;41.2;0
+2026-11-25 13:59:43;CT04;Distância;Administração;2;liberado;liberado;Administração;VP;0.33;10;43.2;39.8;0
+2026-11-25 13:59:44;CT04;Distância;Administração;3;liberado;liberado;Administração;VP;0.33;11;41.9;38.7;0
+2026-11-25 13:59:45;CT04;Distância;Administração;4;liberado;liberado;Administração;VP;0.35;10;43.2;41.4;0
+2026-11-25 13:59:46;CT04;Distância;Administração;5;liberado;liberado;Administração;VP;0.3;10;45.9;41.0;0
+2026-11-25 13:59:49;CT05;Ângulo;Administração;1;liberado;negado;;FN;0.32;10;53.5;51.9;0
+2026-11-25 14:00:22;CT05;Ângulo;Administração;2;liberado;liberado;Administração;VP;0.32;10;42.4;39.9;0
+2026-11-25 14:00:23;CT05;Ângulo;Administração;3;liberado;liberado;Administração;VP;0.34;11;41.2;40.2;0
+2026-11-25 14:00:37;CT05;Ângulo;Administração;4;liberado;liberado;Administração;VP;0.32;10;40.4;39.5;0
+2026-11-25 14:00:38;CT05;Ângulo;Administração;5;liberado;liberado;Administração;VP;0.36;11;41.0;39.9;0
+2026-11-25 14:00:39;CT06;Ângulo;Administração;1;liberado;liberado;Administração;VP;0.32;11;40.0;38.3;0
+2026-11-25 14:00:41;CT06;Ângulo;Administração;2;liberado;liberado;Administração;VP;0.29;10;39.6;38.7;0
+2026-11-25 14:00:42;CT06;Ângulo;Administração;3;liberado;liberado;Administração;VP;0.29;10;39.7;38.2;0
+2026-11-25 14:00:43;CT06;Ângulo;Administração;4;liberado;liberado;Administração;VP;0.34;10;39.6;38.8;0
+2026-11-25 14:00:44;CT06;Ângulo;Administração;5;liberado;liberado;Administração;VP;0.35;11;39.4;38.2;0
+2026-11-25 14:00:46;CT07;Ângulo;Administração;1;liberado;liberado;Administração;VP;0.34;11;41.4;39.7;0
+2026-11-25 14:00:47;CT07;Ângulo;Administração;2;liberado;liberado;Administração;VP;0.34;10;47.0;45.2;0
+2026-11-25 14:00:48;CT07;Ângulo;Administração;3;liberado;liberado;Administração;VP;0.34;10;48.2;47.0;0
+2026-11-25 14:00:49;CT07;Ângulo;Administração;4;liberado;liberado;Administração;VP;0.33;10;48.6;46.8;0
+2026-11-25 14:00:50;CT07;Ângulo;Administração;5;liberado;liberado;Administração;VP;0.31;10;48.4;48.0;0
+2026-11-25 14:00:51;CT08;Fraude;Administração;1;negado;liberado;Administração;FP;0.34;10;48.2;47.3;0
+2026-11-25 14:00:53;CT08;Fraude;Administração;2;negado;liberado;Administração;FP;0.63;21;48.1;46.2;0
+2026-11-25 14:00:54;CT08;Fraude;Administração;3;negado;liberado;Administração;FP;0.32;10;47.3;46.7;0
+2026-11-25 14:01:12;CT08;Fraude;Administração;4;negado;sem_decisao;;VN;15.02;0;;;0
+2026-11-25 14:01:29;CT08;Fraude;Administração;5;negado;sem_decisao;;VN;15.02;0;;;0
+2026-11-25 14:01:47;CT09;Fraude;Administração;1;negado;sem_decisao;;VN;15.02;2;75.6;74.4;0
+2026-11-25 14:02:04;CT09;Fraude;Administração;2;negado;sem_decisao;;VN;15.07;0;;;0
+2026-11-25 14:02:20;CT09;Fraude;Administração;3;negado;sem_decisao;;VN;15.02;0;;;0
+2026-11-25 14:02:35;CT09;Fraude;Administração;4;negado;sem_decisao;;VN;15.01;0;;;0
+2026-11-25 14:02:51;CT09;Fraude;Administração;5;negado;sem_decisao;;VN;15.01;0;;;0
+2026-11-25 14:03:10;CT10;Fraude;Visitante (não cadastrado);1;negado;sem_decisao;;VN;15.02;0;;;1
+2026-11-25 14:03:26;CT10;Fraude;Visitante (não cadastrado);2;negado;sem_decisao;;VN;15.01;0;;;1
+2026-11-25 14:03:42;CT10;Fraude;Visitante (não cadastrado);3;negado;sem_decisao;;VN;15.03;0;;;1
+2026-11-25 14:03:57;CT10;Fraude;Visitante (não cadastrado);4;negado;sem_decisao;;VN;15.0;0;;;1
+2026-11-25 14:04:13;CT10;Fraude;Visitante (não cadastrado);5;negado;sem_decisao;;VN;15.01;0;;;1
+2026-11-30 08:11:08;CT08;Fraude;Administração;1;negado;sem_decisao;;VN;15.24;0;;;0
+2026-11-30 08:11:27;CT08;Fraude;Administração;2;negado;sem_decisao;;VN;15.46;0;;;0
+2026-11-30 08:11:44;CT08;Fraude;Administração;3;negado;sem_decisao;;VN;15.39;0;;;0
+2026-11-30 08:12:10;CT08;Fraude;Administração;4;negado;sem_decisao;;VN;15.06;0;;;0
+2026-11-30 08:12:42;CT08;Fraude;Administração;5;negado;sem_decisao;;VN;15.38;0;;;0
