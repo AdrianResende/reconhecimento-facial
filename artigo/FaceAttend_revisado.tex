@@ -819,15 +819,15 @@ ajustado e avaliado com o mesmo participante, pode haver sobreajuste. A validaç
 dados independentes, feita com a LFW, mostra que o limiar não se transfere
 (Seção~\ref{sec:desempenho}): subir de 50,0 para 55,0 evita rejeitar o autor, mas
 eleva a FPIR de 14\% para 44\% e as trocas de 6\% para 26\%. O valor de 55,0 serviu
-só a esta rodada e não é recomendado para uma turma: fotos tiradas em condições
+só a esta rodada e não é recomendado para uma turma: fotos em condições
 parecidas ficam próximas para o LBPH, seja qual for a pessoa, o que pode ocorrer com
-estudantes diante da mesma câmera.
+estudantes na mesma câmera.
 
 Nos casos de fraude, 3 de 15 ataques geraram presença, todos com foto na tela de um
 celular; os demais falharam porque o detector não encontrou o rosto de forma
 contínua, e não por proteção do sistema: o LBPH não verifica se há uma pessoa real
 diante da câmera, o que exige detecção de vivacidade~\cite{iso30107}. Na terceira
-rodada, a rejeição também veio da distância; os quadros de ataque
+rodada, a rejeição veio só da distância; os quadros de ataque
 atribuídos a uma pessoa da LFW e as trocas medidas \emph{offline} indicam que trocas
 tendem a ocorrer em uma turma real.
 
@@ -840,7 +840,9 @@ autorização do titular, e quem não autorizar continua com a presença lançad
 professor.
 
 A comparação com a Tabela~\ref{tab:comparativo} só posiciona o trabalho, pois
-cenários e métricas diferem. Sem detecção de vivacidade e sem medir a
+cenários e métricas diferem. Touzene et al.~\shortcite{touzene2024} também trataram o
+ângulo, mas com \emph{embeddings}; no FaceAttend, a pose foi tratada no cadastro,
+mantendo o LBPH. Sem detecção de vivacidade e sem medir a
 redução do tempo de chamada, não é possível afirmar que o sistema substitui a
 chamada; a conferência da lista pelo professor continua necessária.
 
@@ -880,8 +882,8 @@ LBPH e cadastro guiado em captura individual por celular fixo, com testes de fra
 e uma avaliação com 100 pessoas da LFW, que mostrou o limite do LBPH
 para distinguir muitas pessoas. Quanto às decisões de projeto da introdução, para um
 usuário cadastrado, o celular pode ficar a até 2~m da pessoa e o tempo de decisão não deve ser o gargalo da
-entrada. O FaceAttend serve,
-portanto, como apoio ao professor, e não como substituto da chamada; seu uso
+entrada. O FaceAttend serve
+como apoio ao professor, e não como substituto da chamada; seu uso
 institucional depende de detecção de vivacidade, de um método que distinga melhor
 as pessoas, de testes com vários participantes e de conformidade com a LGPD.
 
