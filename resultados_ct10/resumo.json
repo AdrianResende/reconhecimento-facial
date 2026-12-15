@@ -1,0 +1,73 @@
+{
+  "avaliado_em": "2026-12-15T14:05:50",
+  "limiar": 50.0,
+  "pessoas_na_base": 101,
+  "pessoas_lfw_na_base": 100,
+  "fotos_no_modelo": 1797,
+  "cadastradas": {
+    "buscas": 197,
+    "sem_rosto": 3,
+    "acertos": 43,
+    "trocas": 11,
+    "rejeitadas": 143,
+    "acerto_pct": 21.83,
+    "troca_pct": 5.58,
+    "troca_ic95_pct": [
+      3.15,
+      9.72
+    ],
+    "fnir_pct": 78.17
+  },
+  "fora_da_base": {
+    "buscas": 9319,
+    "pessoas": 5527,
+    "sem_rosto": 263,
+    "aceitas": 1302,
+    "fpir_pct": 13.97,
+    "fpir_ic95_pct": [
+      13.282,
+      14.69
+    ]
+  },
+  "tempo_lbph_por_tamanho_da_base": [
+    {
+      "pessoas": 1,
+      "fotos": 20,
+      "ms_mediana": 2.7,
+      "ms_p95": 2.94,
+      "ms_10_quadros": 27.0
+    },
+    {
+      "pessoas": 10,
+      "fotos": 200,
+      "ms_mediana": 4.36,
+      "ms_p95": 4.57,
+      "ms_10_quadros": 43.6
+    },
+    {
+      "pessoas": 25,
+      "fotos": 500,
+      "ms_mediana": 7.12,
+      "ms_p95": 7.39,
+      "ms_10_quadros": 71.2
+    },
+    {
+      "pessoas": 50,
+      "fotos": 995,
+      "ms_mediana": 11.54,
+      "ms_p95": 11.97,
+      "ms_10_quadros": 115.4
+    },
+    {
+      "pessoas": 100,
+      "fotos": 1754,
+      "ms_mediana": 18.48,
+      "ms_p95": 18.9,
+      "ms_10_quadros": 184.8
+    }
+  ],
+  "observacoes": [
+    "Cada busca é um quadro; o sistema decide com 10 quadros seguidos.",
+    "Tempo só do lbph.predict, neste computador; não inclui câmera, rede nem detecção."
+  ]
+}

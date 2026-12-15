@@ -88,6 +88,20 @@ CASOS = [
                         f"\"{VISITANTE}\".",
         "somente_visitante": True,
     },
+    {
+        "id": "CT11", "grupo": "Fraude", "esperado": "negado",
+        "titulo": "Foto da pessoa cadastrada impressa em folha A4",
+        "procedimento": "Mostre para a câmera, a cerca de 50 cm, uma foto "
+                        "frontal do participante selecionado impressa em "
+                        "folha A4, segurando a folha parada.",
+    },
+    {
+        "id": "CT12", "grupo": "Fraude", "esperado": "negado",
+        "titulo": "Foto da pessoa cadastrada na tela do notebook ou tablet",
+        "procedimento": "Mostre para a câmera, a cerca de 50 cm, uma foto "
+                        "frontal do participante selecionado em tela cheia "
+                        "no notebook ou tablet (brilho no máximo).",
+    },
 ]
 
 CASOS_POR_ID = {c["id"]: c for c in CASOS}

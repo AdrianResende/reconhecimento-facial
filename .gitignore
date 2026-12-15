@@ -26,3 +26,6 @@ artigo/*_previa.pdf
 artigo/*_antes*.tex
 artigo/*_19p.tex
 artigo/*_antes*.pdf
+
+# copia de seguranca antes do CT10 com a LFW
+backup_ct10_*/

@@ -383,10 +383,11 @@ def montar_conteudo(config, parametros, resultados, pessoas):
                           f"presença registrada indevidamente (FAR de "
                           f"{pct(m['far'])})")
         par("Nas tentativas de impostor, " + "; ".join(partes) + ".")
-        spoof = [c for c in fraudes if c["id"] in ("CT08", "CT09")]
+        spoof = [c for c in fraudes if c["id"] in ("CT08", "CT09", "CT11", "CT12")]
         aceitos = sum(por_caso[c["id"]]["FP"] for c in spoof)
         if spoof and aceitos:
-            par("A aceitação de fotos e vídeos exibidos na tela de um celular "
+            par("A aceitação de fotos e vídeos (na tela de um celular, impressos "
+                "ou em outra tela) "
                 "significa que, na prática, um aluno poderia registrar a "
                 "presença de um colega ausente apenas mostrando uma imagem "
                 "dele à câmera. Isso ocorre porque o protótipo não possui "

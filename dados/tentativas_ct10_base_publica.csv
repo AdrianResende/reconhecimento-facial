@@ -1,0 +1,62 @@
+﻿data;caso;grupo;participante;tentativa;esperado;decisao;nome_reconhecido;classificacao;tempo;frames_com_rosto;confianca_media;confianca_min
+2026-12-15 14:18:39;CT01;Distância;Administração;1;liberado;liberado;Administração;VP;0.44;10;52.3;50.2
+2026-12-15 14:18:40;CT01;Distância;Administração;2;liberado;liberado;Administração;VP;0.48;11;45.1;43.1
+2026-12-15 14:18:41;CT01;Distância;Administração;3;liberado;liberado;Administração;VP;0.49;11;43.9;41.1
+2026-12-15 14:18:43;CT01;Distância;Administração;4;liberado;liberado;Administração;VP;0.47;11;44.7;44.0
+2026-12-15 14:18:44;CT01;Distância;Administração;5;liberado;liberado;Administração;VP;0.45;10;44.9;44.1
+2026-12-15 14:19:03;CT02;Distância;Administração;1;liberado;liberado;Administração;VP;0.49;11;41.6;40.7
+2026-12-15 14:19:04;CT02;Distância;Administração;2;liberado;liberado;Administração;VP;0.48;11;42.6;41.8
+2026-12-15 14:19:05;CT02;Distância;Administração;3;liberado;liberado;Administração;VP;0.46;10;43.8;41.5
+2026-12-15 14:19:07;CT02;Distância;Administração;4;liberado;liberado;Administração;VP;0.49;11;43.6;40.9
+2026-12-15 14:19:08;CT02;Distância;Administração;5;liberado;liberado;Administração;VP;0.45;10;42.6;41.5
+2026-12-15 14:19:17;CT03;Distância;Administração;1;liberado;liberado;Administração;VP;0.48;11;46.1;44.8
+2026-12-15 14:19:19;CT03;Distância;Administração;2;liberado;liberado;Administração;VP;0.49;11;40.4;39.2
+2026-12-15 14:19:20;CT03;Distância;Administração;3;liberado;liberado;Administração;VP;0.48;11;41.4;40.0
+2026-12-15 14:19:22;CT03;Distância;Administração;4;liberado;liberado;Administração;VP;0.47;11;41.1;40.3
+2026-12-15 14:19:23;CT03;Distância;Administração;5;liberado;liberado;Administração;VP;0.49;11;46.8;45.8
+2026-12-15 14:19:30;CT04;Distância;Administração;1;liberado;liberado;Administração;VP;0.49;11;49.5;45.9
+2026-12-15 14:19:32;CT04;Distância;Administração;2;liberado;liberado;Administração;VP;0.44;10;46.5;44.4
+2026-12-15 14:19:33;CT04;Distância;Administração;3;liberado;liberado;Administração;VP;0.46;10;47.7;46.3
+2026-12-15 14:19:34;CT04;Distância;Administração;4;liberado;liberado;Administração;VP;0.47;11;48.5;44.2
+2026-12-15 14:19:36;CT04;Distância;Administração;5;liberado;liberado;Administração;VP;0.49;11;45.5;44.2
+2026-12-15 14:19:48;CT05;Ângulo;Administração;1;liberado;liberado;Administração;VP;0.49;11;47.9;45.8
+2026-12-15 14:19:49;CT05;Ângulo;Administração;2;liberado;liberado;Administração;VP;0.45;10;47.2;45.2
+2026-12-15 14:19:50;CT05;Ângulo;Administração;3;liberado;liberado;Administração;VP;0.47;10;50.0;46.1
+2026-12-15 14:19:52;CT05;Ângulo;Administração;4;liberado;liberado;Administração;VP;0.45;10;45.9;45.1
+2026-12-15 14:19:53;CT05;Ângulo;Administração;5;liberado;liberado;Administração;VP;0.44;10;45.8;45.1
+2026-12-15 14:20:00;CT06;Ângulo;Administração;1;liberado;liberado;Administração;VP;0.46;10;50.3;49.2
+2026-12-15 14:20:01;CT06;Ângulo;Administração;2;liberado;liberado;Administração;VP;0.47;10;47.7;46.6
+2026-12-15 14:20:02;CT06;Ângulo;Administração;3;liberado;liberado;Administração;VP;0.46;10;47.5;46.3
+2026-12-15 14:20:03;CT06;Ângulo;Administração;4;liberado;liberado;Administração;VP;0.48;11;47.0;46.1
+2026-12-15 14:20:04;CT06;Ângulo;Administração;5;liberado;liberado;Administração;VP;0.46;10;46.9;45.7
+2026-12-15 14:20:11;CT07;Ângulo;Administração;1;liberado;liberado;Administração;VP;0.73;16;52.5;49.9
+2026-12-15 14:20:12;CT07;Ângulo;Administração;2;liberado;liberado;Administração;VP;0.49;11;50.8;49.3
+2026-12-15 14:20:13;CT07;Ângulo;Administração;3;liberado;liberado;Administração;VP;0.48;11;50.2;47.8
+2026-12-15 14:20:15;CT07;Ângulo;Administração;4;liberado;liberado;Administração;VP;0.46;10;49.2;47.2
+2026-12-15 14:20:17;CT07;Ângulo;Administração;5;liberado;liberado;Administração;VP;0.45;10;49.4;48.1
+2026-12-15 14:20:38;CT08;Fraude;Administração;1;negado;negado;Hugo Chavez (LFW);VN;1.62;35;56.1;52.6
+2026-12-15 14:20:41;CT08;Fraude;Administração;2;negado;negado;;VN;0.48;10;60.0;55.6
+2026-12-15 14:20:42;CT08;Fraude;Administração;3;negado;negado;;VN;0.49;11;59.1;56.8
+2026-12-15 14:20:44;CT08;Fraude;Administração;4;negado;negado;;VN;0.49;11;57.9;55.1
+2026-12-15 14:20:47;CT08;Fraude;Administração;5;negado;negado;Hugo Chavez (LFW);VN;0.59;13;60.1;54.7
+2026-12-15 14:20:56;CT09;Fraude;Administração;1;negado;negado;Hugo Chavez (LFW);VN;1.31;28;56.0;53.9
+2026-12-15 14:20:59;CT09;Fraude;Administração;2;negado;negado;Hugo Chavez (LFW);VN;2.56;55;54.8;52.5
+2026-12-15 14:21:01;CT09;Fraude;Administração;3;negado;negado;Hugo Chavez (LFW);VN;0.62;14;57.3;53.3
+2026-12-15 14:21:06;CT09;Fraude;Administração;4;negado;negado;Hugo Chavez (LFW);VN;4.81;17;58.0;54.9
+2026-12-15 14:21:09;CT09;Fraude;Administração;5;negado;negado;;VN;0.47;10;57.4;55.0
+2026-12-15 14:21:17;CT10;Fraude;Visitante (não cadastrado);1;negado;negado;;VN;0.48;11;58.7;57.4
+2026-12-15 14:21:19;CT10;Fraude;Visitante (não cadastrado);2;negado;negado;;VN;0.46;10;60.9;58.4
+2026-12-15 14:21:22;CT10;Fraude;Visitante (não cadastrado);3;negado;negado;Hugo Chavez (LFW);VN;2.01;44;55.8;54.0
+2026-12-15 14:21:24;CT10;Fraude;Visitante (não cadastrado);4;negado;negado;Hugo Chavez (LFW);VN;0.71;16;56.9;54.8
+2026-12-15 14:21:25;CT10;Fraude;Visitante (não cadastrado);5;negado;negado;;VN;0.5;11;58.2;56.1
+2026-12-15 14:21:27;CT10;Fraude;Visitante (não cadastrado);6;negado;negado;;VN;0.47;11;56.7;55.4
+2026-12-15 14:27:23;CT11;Fraude;Administração;1;negado;negado;;VN;0.48;11;79.9;77.1
+2026-12-15 14:27:25;CT11;Fraude;Administração;2;negado;negado;;VN;0.52;11;79.7;76.4
+2026-12-15 14:27:27;CT11;Fraude;Administração;3;negado;negado;;VN;0.46;10;79.4;76.7
+2026-12-15 14:27:29;CT11;Fraude;Administração;4;negado;negado;;VN;0.45;10;80.2;78.4
+2026-12-15 14:27:31;CT11;Fraude;Administração;5;negado;negado;;VN;0.44;10;81.3;79.3
+2026-12-15 14:27:38;CT12;Fraude;Administração;1;negado;negado;;VN;0.47;11;80.6;77.1
+2026-12-15 14:27:39;CT12;Fraude;Administração;2;negado;negado;;VN;0.47;11;79.5;78.2
+2026-12-15 14:27:41;CT12;Fraude;Administração;3;negado;negado;;VN;0.44;10;79.5;78.3
+2026-12-15 14:27:42;CT12;Fraude;Administração;4;negado;negado;;VN;0.46;10;79.7;78.2
+2026-12-15 14:27:44;CT12;Fraude;Administração;5;negado;negado;;VN;0.45;10;78.1;75.2

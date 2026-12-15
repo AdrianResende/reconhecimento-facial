@@ -31,7 +31,7 @@ LABELS_PATH = os.path.join(BASE_DIR, "labels.json")   # {"versao", "pessoas"}
 # LBPH: distância até o rosto cadastrado mais parecido. Quanto MENOR, mais
 # parecido. Se estiver rejeitando a própria pessoa, suba aos poucos (55,
 # 60...); se aceitar outras pessoas, desça (45, 40...).
-LIMIAR_CONFIANCA = 50.0
+LIMIAR_CONFIANCA = 55.0
 # Quantos frames seguidos com o mesmo resultado para decidir. Evita que um
 # único frame "sortudo" registre a pessoa errada.
 FRAMES_PARA_CONFIRMAR = 10
