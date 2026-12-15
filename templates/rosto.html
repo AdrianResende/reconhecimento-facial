@@ -19,9 +19,16 @@
   </div>
 
   {% if eu.rosto in ('aprovado', 'pendente') %}
+    {% set amostras = amostras_rosto(eu.id, 5) %}
+    {% if amostras %}
     <div class="fotos" style="margin-bottom:20px">
-      {% for n in amostras_rosto(eu.id, 5) %}<img src="{{ url_for('rosto_foto', usuario_id=eu.id, n=n) }}" alt="Foto {{ loop.index }} do seu cadastro">{% endfor %}
+      {% for n in amostras %}<img src="{{ url_for('rosto_foto', usuario_id=eu.id, n=n) }}" alt="Foto {{ loop.index }} do seu cadastro">{% endfor %}
     </div>
+    {% else %}
+    <p class="muted" style="margin-bottom:20px">Suas fotos já foram apagadas: o
+       sistema guarda só o modelo do seu rosto (medidas de textura, cifradas),
+       e não a imagem.</p>
+    {% endif %}
   {% endif %}
 
   <div class="colunas">

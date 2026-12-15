@@ -22,7 +22,6 @@ import os
 import json
 import time
 import shutil
-import zipfile
 import argparse
 import threading
 import urllib.error
@@ -32,7 +31,8 @@ from datetime import datetime
 import cv2
 
 import cripto
-from modelo import Decisor, Reconhecedor, treinar_modelo
+from modelo import (Decisor, Reconhecedor, apagar_fotos,
+                    caminho_modelo_pessoa, tem_fotos, treinar_modelo)
 from rosto import carregar_detector, detectar_rosto
 from video import Camera, adicionar_argumentos_video
 
@@ -146,16 +146,13 @@ class Totem:
         for pid, p in atuais.items():
             if versoes.get(pid, {}).get("versao") == p["versao"]:
                 continue
-            dados = self.servidor.baixar(f"/api/totem/rosto/{pid}.zip")
+            # só o modelo da pessoa (histogramas LBP), nunca as fotos
+            dados = self.servidor.baixar(f"/api/totem/rosto/{pid}.npz")
             pasta = os.path.join(DATASET, pid)
             shutil.rmtree(pasta, ignore_errors=True)
             os.makedirs(pasta)
-            with zipfile.ZipFile(io.BytesIO(dados)) as z:
-                # cifradas no disco com a chave deste totem (cripto.py)
-                for nome in z.namelist():
-                    cripto.gravar(os.path.join(
-                        pasta, os.path.basename(nome) + cripto.EXTENSAO),
-                        z.read(nome))
+            # cifrado no disco com a chave deste totem (cripto.py)
+            cripto.gravar(caminho_modelo_pessoa(pasta), dados)
             versoes[pid] = {"versao": p["versao"], "nome": p["nome"]}
             mudou = True
 
@@ -163,7 +160,12 @@ class Totem:
             gravar_json(VERSOES, versoes)
             n = treinar_modelo({int(k): v["nome"] for k, v in versoes.items()},
                                DATASET, MODELO, LABELS)
-            print(f"Modelo da {self.sala}: {len(versoes)} pessoa(s), {n} fotos.")
+            # fotos baixadas por versões antigas do totem: o modelo da pessoa
+            # já foi criado a partir delas pelo treinar_modelo
+            for pid in versoes:
+                if tem_fotos(os.path.join(DATASET, pid)):
+                    apagar_fotos(os.path.join(DATASET, pid))
+            print(f"Modelo da {self.sala}: {len(versoes)} pessoa(s), {n} amostras.")
 
     def enviar_fila(self):
         while True:

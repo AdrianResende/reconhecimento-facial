@@ -41,8 +41,9 @@ import cv2
 import numpy as np
 
 import banco
-from modelo import (DATASET_DIR, LIMIAR_CONFIANCA, Reconhecedor, ler_fotos,
-                    salvar_fotos, treinar_modelo)
+from modelo import (DATASET_DIR, LIMIAR_CONFIANCA, Reconhecedor, apagar_fotos,
+                    criar_modelo_pessoa, lbph_de_bytes, lbph_yaml,
+                    ler_modelo_pessoa, salvar_fotos, treinar_modelo)
 from rosto import carregar_detector, detectar_rosto, recortar_alinhado
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -136,7 +137,10 @@ def cadastrar(a):
                 db.execute("INSERT OR IGNORE INTO matriculas "
                            "(disciplina_id, aluno_id) VALUES (?, ?)",
                            (disciplina["id"], uid))
-        salvar_fotos(os.path.join(DATASET_DIR, str(uid)), recortes)
+        pasta = os.path.join(DATASET_DIR, str(uid))
+        salvar_fotos(pasta, recortes)
+        criar_modelo_pessoa(pasta)
+        apagar_fotos(pasta)   # como no sistema: fica só o modelo da pessoa
         with banco.conexao() as db:
             banco.definir_rosto(db, uid, "aprovado")
         rel = lambda c: os.path.relpath(c, a.lfw).replace("\\", "/")
@@ -252,21 +256,22 @@ def avaliar(a):
     aceitas = contar("fora_da_base", "aceita")
 
     # (c) tempo por quadro conforme o tamanho da base. Modelos temporários,
-    # treinados só com as fotos da LFW (o rosto real não muda a conta).
-    fotos_de = {uid: ler_fotos(os.path.join(DATASET_DIR, str(uid)))
-                for uid in id_de.values()}
-    ordem = list(id_de.values())
+    # montados só com os modelos das pessoas da LFW (o rosto real não muda a
+    # conta). Como o sistema não guarda fotos, usa os histogramas.
+    hist_de = {uid: ler_modelo_pessoa(os.path.join(DATASET_DIR, str(uid)))
+               for uid in id_de.values()}
+    ordem = [uid for uid in id_de.values() if hist_de[uid] is not None]
     tamanhos = sorted({n for n in (1, 10, 25, 50, 100, 150, 200, len(ordem))
                        if n <= len(ordem)})
-    amostra = sondas[:a.sondas_tempo] or [next(iter(fotos_de.values()))[0]]
+    amostra = sondas[:a.sondas_tempo]
     tempos = []
     for n in tamanhos:
-        imgs, rotulos = [], []
+        hists, rotulos = [], []
         for uid in ordem[:n]:
-            imgs += fotos_de[uid]
-            rotulos += [uid] * len(fotos_de[uid])
-        lbph = cv2.face.LBPHFaceRecognizer_create()
-        lbph.train(imgs, np.array(rotulos))
+            hists.append(hist_de[uid])
+            rotulos += [uid] * len(hist_de[uid])
+        lbph = lbph_de_bytes(lbph_yaml(np.vstack(hists), rotulos))
+        imgs = rotulos
         mediana, p95 = medir_tempo(lbph, amostra)
         tempos.append({"pessoas": n, "fotos": len(imgs), "ms_mediana": mediana,
                        "ms_p95": p95,

@@ -4,11 +4,13 @@
 - GuiaCadastro: cadastro guiado do rosto (como o Face ID): olhar de frente
   girar a cabeça em círculo (uma foto por direção) e virar o rosto ~30°
   para cada lado.
-- treinar_modelo: treina o LBPH com as fotos de uma lista de pessoas.
+- treinar_modelo: monta o LBPH com o modelo de cada pessoa (histogramas LBP,
+  sem as fotos, que são apagadas depois da aprovação).
 - Reconhecedor: carrega o modelo e diz quem é o rosto de um frame.
 - Decisor: só decide depois de vários frames seguidos com o mesmo resultado.
 """
 
+import io
 import os
 import json
 import math
@@ -23,8 +25,9 @@ import cripto
 from rosto import estimar_pose, recortar_alinhado
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# fotos e modelo ficam cifrados no disco (veja cripto.py)
-DATASET_DIR = os.path.join(BASE_DIR, "dataset")   # dataset/<id>/000.png.enc
+# tudo cifrado no disco (veja cripto.py). dataset/<id>/lbph.npz.enc é o
+# modelo da pessoa; as fotos (000.png.enc...) só existem até a aprovação.
+DATASET_DIR = os.path.join(BASE_DIR, "dataset")
 MODELO_PATH = os.path.join(BASE_DIR, "modelo_lbph.yml.enc")
 LABELS_PATH = os.path.join(BASE_DIR, "labels.json")   # {"versao", "pessoas"}
 
@@ -277,34 +280,133 @@ def lbph_de_bytes(dados):
     return lbph
 
 
+# ---------------------------------------------------------------- modelo por pessoa
+#
+# Depois do cadastro aprovado, as fotos são apagadas e fica só o "modelo da
+# pessoa": os histogramas LBP de cada foto (o que o LBPH guarda e compara),
+# sem a imagem. Como o LBPH calcula o histograma de cada foto sozinha, juntar
+# os modelos das pessoas dá exatamente o mesmo modelo que treinar com todas
+# as fotos. Para apagar alguém basta tirar o modelo dela e juntar de novo.
+
+MODELO_PESSOA = "lbph.npz" + cripto.EXTENSAO
+PARAMETROS_LBPH = {"radius": 1, "neighbors": 8, "grid_x": 8, "grid_y": 8}
+
+
+def novo_lbph():
+    return cv2.face.LBPHFaceRecognizer_create(**PARAMETROS_LBPH)
+
+
+def histogramas_das_fotos(fotos):
+    """Matriz (fotos x 16384) com o histograma LBP de cada foto."""
+    lbph = novo_lbph()
+    lbph.train(fotos, np.zeros(len(fotos), np.int32))
+    return np.vstack([h.reshape(1, -1) for h in lbph.getHistograms()]
+                     ).astype(np.float32)
+
+
+def caminho_modelo_pessoa(pasta):
+    return os.path.join(pasta, MODELO_PESSOA)
+
+
+def gravar_modelo_pessoa(pasta, histogramas):
+    buf = io.BytesIO()
+    np.savez_compressed(buf, histogramas=histogramas,
+                        parametros=json.dumps(PARAMETROS_LBPH))
+    cripto.gravar(caminho_modelo_pessoa(pasta), buf.getvalue())
+
+
+def ler_modelo_pessoa(pasta):
+    """Histogramas da pessoa, ou None se ela ainda não tem modelo."""
+    caminho = caminho_modelo_pessoa(pasta)
+    if not os.path.exists(caminho):
+        return None
+    with np.load(io.BytesIO(cripto.ler(caminho))) as z:
+        if json.loads(str(z["parametros"])) != PARAMETROS_LBPH:
+            return None    # feito com outros parâmetros: refazer
+        return z["histogramas"]
+
+
+def criar_modelo_pessoa(pasta):
+    """Cria o modelo da pessoa a partir das fotos da pasta (se houver)."""
+    fotos = ler_fotos(pasta)
+    if not fotos:
+        return None
+    hist = histogramas_das_fotos(fotos)
+    gravar_modelo_pessoa(pasta, hist)
+    return hist
+
+
+def apagar_fotos(pasta):
+    """Apaga as fotos e deixa só o modelo da pessoa. Recusa se o modelo não
+    existir, para não perder a biometria por engano."""
+    if ler_modelo_pessoa(pasta) is None:
+        raise RuntimeError(f"Sem modelo da pessoa em {pasta}; fotos mantidas.")
+    n = 0
+    for arquivo in os.listdir(pasta):
+        if arquivo.endswith(".png" + cripto.EXTENSAO):
+            os.remove(os.path.join(pasta, arquivo))
+            n += 1
+    return n
+
+
+def tem_fotos(pasta):
+    return os.path.isdir(pasta) and any(
+        a.endswith(".png" + cripto.EXTENSAO) for a in os.listdir(pasta))
+
+
+def lbph_yaml(histogramas, rotulos):
+    """Modelo LBPH (em YAML, como o write() do OpenCV) a partir dos
+    histogramas e dos rótulos, sem precisar das fotos."""
+    fs = cv2.FileStorage(".yml", cv2.FILE_STORAGE_WRITE
+                         | cv2.FILE_STORAGE_MEMORY)
+    fs.write("threshold", float(np.finfo(np.float64).max))
+    for nome, valor in PARAMETROS_LBPH.items():
+        fs.write(nome, valor)
+    fs.startWriteStruct("histograms", cv2.FileNode_SEQ)
+    for h in histogramas:
+        fs.write("", np.asarray(h, np.float32).reshape(1, -1))
+    fs.endWriteStruct()
+    fs.write("labels", np.asarray(rotulos, np.int32).reshape(-1, 1))
+    fs.startWriteStruct("labelsInfo", cv2.FileNode_SEQ)
+    fs.endWriteStruct()
+    return fs.releaseAndGetString().encode("utf-8")
+
+
+def histogramas_da_base(pessoas, dataset_dir=DATASET_DIR):
+    """(histogramas, rótulos, nomes) de quem tem modelo ou fotos. Quem ainda
+    só tem fotos ganha o modelo agora."""
+    hists, rotulos, nomes = [], [], {}
+    for id_pessoa, nome in pessoas.items():
+        pasta = os.path.join(dataset_dir, str(id_pessoa))
+        h = ler_modelo_pessoa(pasta)
+        if h is None:
+            h = criar_modelo_pessoa(pasta)
+        if h is not None and len(h):
+            nomes[str(id_pessoa)] = nome
+            hists.append(h)
+            rotulos += [int(id_pessoa)] * len(h)
+    return hists, rotulos, nomes
+
+
 def treinar_modelo(pessoas, dataset_dir=DATASET_DIR, modelo_path=MODELO_PATH,
                    labels_path=LABELS_PATH):
-    """Treina o LBPH com as fotos de dataset_dir/<id>/ de cada pessoa.
+    """Monta o modelo LBPH com os modelos das pessoas (dataset_dir/<id>/).
 
     pessoas: dict {id (int): nome}. O id da pessoa é o rótulo do LBPH.
-    Sem nenhuma foto, apaga o modelo. Retorna quantas fotos foram usadas.
+    Sem ninguém, apaga o modelo. Retorna quantos histogramas foram usados.
     """
-    imagens, ids, nomes = [], [], {}
-    for id_pessoa, nome in pessoas.items():
-        fotos = ler_fotos(os.path.join(dataset_dir, str(id_pessoa)))
-        if fotos:
-            nomes[str(id_pessoa)] = nome
-            imagens += fotos
-            ids += [int(id_pessoa)] * len(fotos)
-
-    if not imagens:
+    hists, rotulos, nomes = histogramas_da_base(pessoas, dataset_dir)
+    if not hists:
         for arq in (modelo_path, labels_path):
             if os.path.exists(arq):
                 os.remove(arq)
         return 0
 
-    reconhecedor = cv2.face.LBPHFaceRecognizer_create()
-    reconhecedor.train(imagens, np.array(ids))
-    cripto.gravar(modelo_path, lbph_para_bytes(reconhecedor))
+    cripto.gravar(modelo_path, lbph_yaml(np.vstack(hists), rotulos))
     with open(labels_path, "w", encoding="utf-8") as f:
         json.dump({"versao": time.time(), "pessoas": nomes}, f,
                   ensure_ascii=False, indent=2)
-    return len(imagens)
+    return len(rotulos)
 
 
 def salvar_fotos(pasta_final, fotos):

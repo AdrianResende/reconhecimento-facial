@@ -24,7 +24,6 @@ import os
 import csv
 import time
 import shutil
-import zipfile
 import argparse
 import threading
 from datetime import date, datetime
@@ -38,8 +37,9 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
 import banco
 import camera_web
 from modelo import (BASE_DIR, DATASET_DIR, ETAPAS, NUM_AMOSTRAS,
-                    GuiaCadastro, caminho_foto, ler_foto, salvar_fotos,
-                    treinar_modelo)
+                    GuiaCadastro, apagar_fotos, caminho_foto,
+                    caminho_modelo_pessoa, criar_modelo_pessoa, ler_foto,
+                    salvar_fotos, treinar_modelo)
 from rosto import carregar_detector, detectar_rosto, recortar_alinhado
 from video import adicionar_argumentos_video
 
@@ -313,12 +313,16 @@ def rosto_quadro():
         alt, larg = frame.shape[:2]
         resposta["rosto"] = [x / larg, y / alt, w / larg, h / alt]
     if concluido:
-        salvar_fotos(os.path.join(DATASET_DIR, str(uid)), fotos)
+        pasta = os.path.join(DATASET_DIR, str(uid))
+        salvar_fotos(pasta, fotos)
+        criar_modelo_pessoa(pasta)   # histogramas LBP, sem as imagens
         aprovado = not EXIGIR_APROVACAO or g.usuario["papel"] == "admin"
         with banco.conexao() as db:
             banco.definir_rosto(db, uid, "aprovado" if aprovado else "pendente")
         if aprovado or g.usuario["rosto"] == "aprovado":
-            retreinar()  # tira as fotos antigas do modelo (ou põe as novas)
+            retreinar()  # tira o modelo antigo da base (ou põe o novo)
+        if aprovado:
+            apagar_fotos(pasta)   # sem conferência, as fotos não são mais usadas
         resposta["situacao"] = "aprovado" if aprovado else "pendente"
     return jsonify(resposta)
 
@@ -416,10 +420,12 @@ def rostos_decidir(usuario_id, acao):
         u = banco.usuario(db, usuario_id)
         banco.definir_rosto(db, usuario_id,
                             "aprovado" if acao == "aprovar" else "recusado")
+    pasta = os.path.join(DATASET_DIR, str(usuario_id))
     if acao == "recusar":
-        shutil.rmtree(os.path.join(DATASET_DIR, str(usuario_id)),
-                      ignore_errors=True)
+        shutil.rmtree(pasta, ignore_errors=True)
     retreinar()
+    if acao == "aprovar":
+        apagar_fotos(pasta)   # conferido: fica só o modelo da pessoa
     flash(f"Rosto de {u['nome']} {'aprovado' if acao == 'aprovar' else 'recusado'}.")
     return redirect(url_for("rostos"))
 
@@ -793,22 +799,19 @@ def api_pessoas():
                    hora_servidor=datetime.now().isoformat(timespec="seconds"))
 
 
-@app.route("/api/totem/rosto/<int:usuario_id>.zip")
+@app.route("/api/totem/rosto/<int:usuario_id>.npz")
 def api_rosto(usuario_id):
+    """Modelo da pessoa (histogramas LBP, sem fotos) para o totem."""
     sala = sala_do_totem()
     with banco.conexao() as db:
         if usuario_id not in {p["id"] for p in banco.pessoas_da_sala(db, sala["id"])}:
             abort(404)
-    pasta = os.path.join(DATASET_DIR, str(usuario_id))
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        # decifra para enviar: cada totem cifra de novo com a própria chave
-        for arquivo in sorted(os.listdir(pasta)):
-            if arquivo.endswith(".png.enc"):
-                z.writestr(arquivo.removesuffix(".enc"),
-                           ler_foto(os.path.join(pasta, arquivo)))
-    buf.seek(0)
-    return send_file(buf, mimetype="application/zip")
+    caminho = caminho_modelo_pessoa(os.path.join(DATASET_DIR, str(usuario_id)))
+    if not os.path.exists(caminho):
+        abort(404)
+    # decifra para enviar: cada totem cifra de novo com a própria chave
+    return send_file(io.BytesIO(ler_foto(caminho)),
+                     mimetype="application/octet-stream")
 
 
 def momento_do_totem(dados):

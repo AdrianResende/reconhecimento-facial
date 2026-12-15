@@ -453,7 +453,7 @@ Reconhecimento & LBPH (OpenCV), raio 1, 8 vizinhos, grade $8 \times 8$ \\ \hline
 Amostras por pessoa & 50, em cadastro guiado de 7 etapas: frente (10), rosto girado para um lado (7) e para o outro (7), queixo para cima (6), queixo para baixo (6), inclinação lateral para um ombro (7) e para o outro (7), com intervalo de 0,12~s entre fotos \\ \hline
 Limiar de distância LBPH & 50,0 nas rodadas 1 e 2, ajustado informalmente com o mesmo participante; 55,0 na rodada 3 (Seção~\ref{sec:testes}) \\ \hline
 Decisão & 10 quadros seguidos; tempo-limite de 15~s por tentativa \\ \hline
-Armazenamento & Local. Desde 11/12/2026, as fotos (\texttt{dataset/}) e o modelo (\texttt{modelo\_lbph.yml.enc}) são cifrados com Fernet; nomes em \texttt{labels.json}; contas, salas, disciplinas, horários e presenças em \texttt{sistema.db} \\ \hline
+Armazenamento & Local, cifrado (Fernet) desde 11/12/2026; desde 15/12/2026, as fotos só ficam até a aprovação do cadastro, e depois só o modelo de cada pessoa; contas, aulas e presenças em \texttt{sistema.db} \\ \hline
 \end{tabular}
 \end{table}
 
@@ -480,8 +480,8 @@ unidade de análise é a tentativa de reconhecimento. O autor autoriza a publica
 das imagens do próprio rosto na Figura~\ref{fig:telas}, a única imagem de pessoa
 publicada.
 
-\textbf{Cadastros.} O rosto do autor foi cadastrado quatro vezes, sempre por ele,
-na tela de cadastro do sistema: C1, na conta ``Administração'', usada apenas nos
+\textbf{Cadastros.} O rosto do autor foi cadastrado cinco vezes, pelo próprio
+autor, no sistema: C1, na conta ``Administração'', usada apenas nos
 experimentos, com 50 amostras (frente e duas voltas da cabeça), entre 21 e
 25/11/2026 (a data exata não foi registrada), usado na rodada principal; C2, em
 02/12/2026, em uma conta com o nome do autor criada depois dessa rodada, na mesma
@@ -490,7 +490,9 @@ Figura~\ref{fig:telas} e apagado em seguida; C3, em 09/12/2026, em uma conta de
 teste (``Lucas''), com 32 amostras de uma versão posterior, usado só na estimativa
 \emph{offline} de 11/12/2026; e C4, em 12/12/2026, de novo na conta
 ``Administração'', no cadastro de 7 etapas (43 das 50 amostras previstas), usado na
-segunda e na terceira rodadas. Por isso, ``Administração'' aparece como participante
+segunda rodada e na avaliação \emph{offline} com a LFW; e C5, em 15/12/2026, na mesma
+conta e versão, com 50 amostras, feito minutos antes da terceira rodada e usado
+nela. Por isso, ``Administração'' aparece como participante
 e como identidade reconhecida nos resultados. Em cada rodada, só essa conta estava
 no modelo entre as do autor; nas duas primeiras, ela era o único cadastrado.
 
@@ -521,8 +523,7 @@ os registros brutos, inclusive os descartados, estão no repositório
 \textbf{Definição do limiar.} O limiar de 50,0 foi ajustado pelo próprio autor, no
 mesmo ambiente e antes da rodada principal, em testes informais cujos valores e
 resultados não foram registrados; por isso, essa escolha não pode ser reproduzida.
-Como o ajuste e os testes usaram a mesma pessoa, o limiar pode estar ajustado a ela
-(Seção~\ref{sec:limitacoes}). A variação da FNIR e da FPIR com o limiar, medida
+A variação da FNIR e da FPIR com o limiar, medida
 com dados independentes da LFW, aparece na Figura~\ref{fig:det}.
 
 O caso CT10 exige uma pessoa não cadastrada. Em 25/11/2026, os 5 registros gerados
@@ -541,9 +542,8 @@ computador mudaram, os resultados das duas rodadas são apresentados separadamen
 \textbf{Terceira rodada (base com 101 pessoas).} Em 15/12/2026, no mesmo computador
 de mesa, foram acrescentadas à base 100 pessoas da LFW~\cite{huang2007}, base pública
 destinada à pesquisa: as 100 com mais fotos entre as que têm ao menos 10, com até 20 fotos cada (1.754 no
-total), sorteadas com semente fixa e processadas como no cadastro (YuNet,
-alinhamento, recorte e criptografia); 2 fotos de cada uma foram reservadas para
-teste. Com o cadastro C4, a base ficou com 101 pessoas. O autor elevou o limiar
+total), processadas como no cadastro; 2 fotos de cada uma foram reservadas para
+teste. Com o cadastro C5, a base ficou com 101 pessoas. O autor elevou o limiar
 para 55,0 antes desta rodada, depois de ver que as falhas genuínas das rodadas
 anteriores tinham distâncias entre 51,0 e 53,5; como a escolha usou resultados já
 observados, ela não foi validada de forma independente. Foram executados os casos
@@ -607,9 +607,7 @@ um único participante, a análise é descritiva.
 \textbf{Reprodutibilidade.} O código-fonte e os dados estão no repositório
 \url{https://github.com/AdrianResende/reconhecimento-facial}, na pasta
 \texttt{dados/}: os CSVs com todas as tentativas das três rodadas, inclusive as
-descartadas (\texttt{tentativas\_rodada\_principal.csv},
-\texttt{tentativas\_segunda\_rodada.csv} e
-\texttt{tentativas\_ct10\_base\_publica.csv}), o script que recalcula os indicadores
+descartadas (\texttt{tentativas\_*.csv}), o script que recalcula os indicadores
 da Seção~\ref{sec:desempenho} e da Tabela~\ref{tab:resultados-caso}
 (\texttt{calcular\_indicadores.py}) e a lista das fotos da LFW usadas no cadastro e
 reservadas para teste (\texttt{ct10\_manifesto.json}). O script
@@ -617,8 +615,8 @@ reservadas para teste (\texttt{ct10\_manifesto.json}). O script
 avaliação \emph{offline}. As imagens do rosto do autor e os modelos não são
 publicados, por serem dados biométricos.
 
-\textbf{Avaliação \emph{offline} com a LFW.} Com a base de 101 pessoas da terceira
-rodada, sem câmera e com o mesmo processamento do protótipo, foram feitas duas
+\textbf{Avaliação \emph{offline} com a LFW.} Com as 100 pessoas da LFW e o cadastro
+C4 na base, sem câmera e com o mesmo processamento do protótipo, foram feitas duas
 buscas: as 2 fotos reservadas de cada pessoa da LFW na base, que medem acertos,
 trocas de identidade e rejeições; e todas as fotos das 5.649 pessoas da LFW fora da
 base, que medem a FPIR. Cada foto é decidida em um único quadro, e não nos 10
@@ -668,7 +666,13 @@ passaram a ser criptografados em repouso com Fernet (biblioteca
 \texttt{cryptography}), com a chave fora da pasta do projeto; em 256 imagens de
 verificação, o modelo criptografado retornou as mesmas identidades e distâncias que
 o original. A medida protege uma cópia da pasta, mas não quem já usa a conta do
-computador, o que depende das permissões de arquivo.
+computador, o que depende das permissões de arquivo. Após a terceira rodada, as fotos
+passaram a ser apagadas na aprovação do cadastro; fica só o modelo cifrado de cada
+pessoa, com o histograma LBP de cada amostra, que monta os modelos do servidor e do
+totem. Como o LBPH calcula cada histograma separadamente, em 500 buscas as
+identidades e distâncias foram idênticas às do modelo treinado com as fotos. A
+exclusão a pedido apaga o modelo da pessoa, e os histogramas seguem sendo dados
+biométricos.
 
 O sistema grava a data e a hora da autorização, mas não a versão do termo aceito,
 que um uso institucional deveria registrar. Não há prazo de retenção; para uma
@@ -839,8 +843,7 @@ autorização do titular, e quem não autorizar continua com a presença lançad
 professor.
 
 A comparação com a Tabela~\ref{tab:comparativo} só posiciona o trabalho, pois
-cenários e métricas diferem. Touzene et al.~\shortcite{touzene2024} também incluíram
-o ângulo, mas com \emph{embeddings}; no FaceAttend, a pose foi tratada no cadastro, mantendo o LBPH. Como a redução do tempo de chamada não foi
+cenários e métricas diferem. Como a redução do tempo de chamada não foi
 medida e o sistema não tem detecção de vivacidade, não é possível afirmar que ele substitui a
 chamada; a conferência da lista pelo professor continua necessária.
 
@@ -858,7 +861,7 @@ fixadas após a coleta. O tempo não inclui a latência da rede. Os testes de fr
 tiveram poucas tentativas: sem detecção de vivacidade, 3 das 15 fraudes da rodada
 principal foram aceitas, e a foto impressa e a tela maior só foram testadas na
 terceira rodada, com 5 tentativas cada. A chave de criptografia fica no mesmo
-computador, as fotos continuam guardadas junto com o modelo, e o totem é simulado,
+computador, as fotos ficam guardadas até a aprovação do cadastro, e o totem é simulado,
 sem avaliação em uma implantação real.
 
 % =====================================================================
@@ -892,8 +895,7 @@ testes de fraude com mais tentativas e dispositivos; (ii) avaliar mais
 participantes cadastrados e não cadastrados, após os procedimentos éticos exigidos, com
 ordem sorteada, para medir trocas de identidade e FPIR diante da câmera; (iii) variar iluminação e velocidade de aproximação; (iv) comparar o LBPH com métodos baseados em
 \emph{embeddings}, como o SFace, na mesma base com a LFW, escolhendo o limiar com dados
-independentes; (v) avaliar guardar apenas o modelo biométrico, sem as fotos; (vi)
-integrar o sistema acadêmico; e (vii) substituir o totem simulado por dispositivo
+independentes; (v) integrar o sistema acadêmico; e (vi) substituir o totem simulado por dispositivo
 dedicado, com processamento em \emph{Raspberry Pi}.
 
 \section*{Declaração de uso de inteligência artificial}
@@ -908,8 +910,8 @@ nas fontes, e para calcular os indicadores, gerar os gráficos, implementar a
 criptografia e a primeira estimativa \emph{offline} da FPIR e reorganizar o diagrama de casos de uso. O Claude Opus 5.5 foi usado
 em 13/12/2026 para incorporar as correções do parecer, calcular os intervalos de
 Wilson e preparar as referências novas, e em 15/12/2026 para implementar o cadastro
-das pessoas da LFW, os casos CT11 e CT12 e a avaliação \emph{offline}, gerar a curva
-DET e revisar o texto conforme o segundo parecer. O ChatGPT, da OpenAI (modelo GPT-5, dezembro de 2026),
+das pessoas da LFW, os casos CT11 e CT12, a avaliação \emph{offline} e o
+armazenamento só do modelo, gerar a curva DET e revisar o texto conforme o segundo parecer. O ChatGPT, da OpenAI (modelo GPT-5, dezembro de 2026),
 foi usado para revisar o texto. Os dados experimentais foram medidos pelo autor, e a
 interpretação, as decisões metodológicas e a redação final são de responsabilidade
 do autor.
